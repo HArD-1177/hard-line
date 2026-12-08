@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The HArD Line</title>
+<meta name="claude:search" content="A departure-board style rotation tracker for an alliance's daily train conductors. It shows who is up next for today's two trains, lets members tick off a turn to stamp the date and send that person to the back of the line, and lists the full order and recent history for two groups.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: a rail yard dispatch board, terse and clear, readable at a glance on a phone.
+IDEA: the station departure board: two departures today, each with a conductor.
+PICTURE: the two "up next" boards for Train 1 and Train 2, big names, one tap to mark done.
+COLOUR and TYPE: graphite board, signal red accent, warm white type; Barlow Condensed for board lettering, Barlow for text.
+LAYOUT: title row, group switch, the two boards, then the line and the log in one column.
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#eef0ef,#111315);--ink:light-dark(#15181b,#eceae4);--mute:light-dark(#5b6168,#9aa0a6);
+--board:#1b1f23;--board2:#252a30;--bink:#f3efe6;--red:#d8352a;--ok:#3fa66b;--line:light-dark(#d5d9dc,#2a2f35);--card:light-dark(#ffffff,#1a1d21)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:760px;margin:0 auto;padding:20px max(4vw,14px) 60px}
+h1,h2,.bname,.tn{font-family:"Barlow Condensed",Barlow,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:6px 16px;margin-bottom:14px}
+.hero{position:relative;height:clamp(210px,30vw,300px);overflow:hidden;background:#1e2230}
+.hero svg{position:absolute;inset:0;width:100%;height:100%}
+.htxt{position:absolute;left:max(4vw,16px);top:clamp(14px,3vw,30px);right:16px}
+h1{font:400 clamp(34px,7vw,56px)/1 "Black Ops One",Impact,sans-serif;margin:0;color:#fff5e6;text-shadow:0 3px 0 #0006;letter-spacing:.02em}
+.hero .sub{color:#ffd27a;margin-top:6px}
+.today{margin:4px 0 14px}
+.smoke circle{opacity:0;transform-box:fill-box;transform-origin:center}
+@media(prefers-reduced-motion:no-preference){
+.train{animation:roll 2.2s cubic-bezier(.2,.7,.2,1) both}
+@keyframes roll{from{transform:translateX(-1100px)}to{transform:none}}
+.spin{transform-box:fill-box;transform-origin:center;animation:spin .5s linear 5}@keyframes spin{to{transform:rotate(360deg)}}
+.rod{animation:rod .5s linear 5}@keyframes rod{25%{transform:translate(4px,-4px)}50%{transform:translate(0,-8px)}75%{transform:translate(-4px,-4px)}}
+.smoke circle{animation:puff 2.4s linear infinite}
+.smoke circle:nth-child(2){animation-delay:.8s}.smoke circle:nth-child(3){animation-delay:1.6s}
+@keyframes puff{0%{opacity:.85;transform:translate(0,0) scale(.6)}100%{opacity:0;transform:translate(-90px,-110px) scale(2.4)}}
+.stamp.pop{animation:stampin .35s cubic-bezier(.3,1.6,.5,1)}
+@keyframes stampin{from{transform:rotate(-6deg) scale(2);opacity:0}to{transform:rotate(-6deg) scale(1);opacity:1}}}
+@media(prefers-reduced-motion:reduce){.smoke circle{opacity:.6}}
+section.boardwrap{position:relative;overflow:hidden;padding-top:24px}
+.boardwrap::before{content:"";position:absolute;left:0;right:0;top:0;height:10px;background:repeating-linear-gradient(-45deg,#f2c14e 0 14px,#1b1f23 14px 28px)}
+.sub{font-weight:600;font-size:15px}
+.today{color:var(--mute);font-size:16px}
+.today b{color:var(--ink)}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--line);padding:5px;border-radius:12px;margin-bottom:16px}
+.tabs button{min-height:44px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:600 16px Barlow,sans-serif;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--card);box-shadow:0 1px 3px #0003}
+.tabs small{display:block;font-weight:400;font-size:13px;color:var(--mute)}
+.live{display:inline-block;background:var(--red);color:#fff;font-size:13px;border-radius:4px;padding:0 6px;margin-left:6px;vertical-align:1px}
+.boardwrap{background:var(--board);border-radius:16px;padding:14px;box-shadow:0 10px 30px -12px #000a, inset 0 1px 0 #ffffff14}
+.ptitle{display:block;font:400 clamp(20px,4.6vw,26px)/1.15 "Black Ops One",Impact,sans-serif;color:var(--bink);text-wrap:balance}
+.bhead{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:end;justify-content:space-between;color:#9aa3ab;font-size:13px;padding:0 4px 10px}
+.boards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.slot{background:var(--board2);border-radius:12px;padding:14px;color:var(--bink);display:flex;flex-direction:column;gap:10px;border-top:3px solid var(--red)}
+.tn{font-size:16px;font-weight:600;color:#ff8a80;letter-spacing:.04em}
+.bname{font-size:clamp(26px,6vw,36px);font-weight:700;line-height:1.05;overflow-wrap:anywhere}
+.slot .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
+button.go{flex:1 1 120px;min-height:48px;border:0;border-radius:10px;background:var(--ok);color:#fff;font:600 17px Barlow,sans-serif;cursor:pointer}
+button.ghost{min-height:44px;border:1px solid #ffffff33;border-radius:10px;background:transparent;color:var(--bink);font:500 15px Barlow,sans-serif;padding:0 12px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #ffb74d;outline-offset:2px}
+.held{margin-top:12px;color:#c9ced3;font-size:15px;padding:0 4px}
+.held button{margin-left:8px;min-height:36px}
+.empty{color:var(--bink);padding:18px 6px;font-size:17px}
+h2{font-size:26px;margin:30px 0 8px;line-height:1.1}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.bar input{flex:1 1 200px;min-height:44px;font:16px Barlow,sans-serif;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card);color:var(--ink)}
+ol.line{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+ol.line li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:9px 14px;border-top:1px solid var(--line)}
+ol.line li:first-child{border-top:0}
+.pos{width:2.4em;text-align:right;color:var(--mute);font-variant-numeric:tabular-nums;flex:none}
+.nm{flex:1 1 45%;overflow-wrap:anywhere}
+.last{color:var(--mute);font-size:14px;white-space:nowrap}
+.tag{font-size:13px;border-radius:4px;padding:0 6px;background:var(--red);color:#fff;white-space:nowrap}
+.tag.w{background:#8a6d1f}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+td,th{padding:9px 14px;border-top:1px solid var(--line);text-align:left}
+th{font-weight:600;color:var(--mute);font-size:14px;border-top:0}
+td.d{white-space:nowrap;font-variant-numeric:tabular-nums}
+.note{color:var(--mute);font-size:14px;margin-top:22px}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--board);color:var(--bink);padding:10px 14px;border-radius:12px;display:flex;gap:12px;align-items:center;box-shadow:0 8px 24px #0006;max-width:92vw}
+.toast[hidden]{display:none}
+.toast button{min-height:40px}
+button.edit{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:600 15px Barlow,sans-serif;padding:0 14px;cursor:pointer}
+button.edit[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.add{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.add input{flex:1 1 200px;min-height:44px;font:16px Barlow,sans-serif;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card);color:var(--ink)}
+.add button,.ctl button{min-height:40px;min-width:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:600 15px Barlow,sans-serif;cursor:pointer;padding:0 8px}
+.add button{min-height:44px;background:var(--ok);border-color:var(--ok);color:#fff;padding:0 16px}
+ol.line li.ed{flex-wrap:wrap;align-items:center}
+li.ed .ren{flex:1 1 160px;min-height:40px;font:16px Barlow,sans-serif;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg);color:var(--ink)}
+.ctl{display:flex;gap:6px;flex-wrap:wrap}
+.ctl .rm{color:var(--red)}
+.msg{color:var(--red);font-size:14px;min-height:1em}
+
+.pool{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.cand{background:var(--board2);border-radius:12px;padding:12px;color:var(--bink);display:flex;flex-direction:column;gap:10px;border-top:3px solid var(--red)}
+.cand .bname{font-size:24px}
+.cand .go{flex:none}
+.cbtns{display:flex;gap:6px;align-items:center}
+.cand .ghost{min-height:44px;padding:0 10px}
+.new{display:block;font:600 13px Barlow,sans-serif;color:#f2c14e;margin-top:2px}
+.cand.fresh{border-color:#f2c14e}
+.cand.ran{border-top-color:var(--ok)}.cand.ran .bname{opacity:.6;text-decoration:line-through;text-decoration-color:#7fd39c88}
+.stamp{color:#7fd39c;border:2px solid #7fd39c;border-radius:6px;padding:2px 8px;font:400 15px 'Black Ops One',Impact,sans-serif;letter-spacing:.04em;transform:rotate(-6deg);align-self:center;white-space:nowrap}
+.add .ghost2{background:var(--card);color:var(--ink);border-color:var(--line)}
+@media(max-width:600px){.pool{grid-template-columns:1fr;gap:8px}.cand{flex-direction:row;align-items:center;padding:8px 8px 8px 12px;border-top:0;border-left:3px solid var(--red)}.cand.ran{border-left-color:var(--ok)}.cand .bname{flex:1;font-size:21px}.cand .go{flex:none;min-height:44px;padding:0 14px}.stamp{font-size:14px}.boards{grid-template-columns:1fr}.slot{flex-direction:row;flex-wrap:wrap;align-items:center}.slot .tn{width:100%}.slot .bname{flex:1 1 60%}.slot .btns{margin-top:0;flex:1 1 100%}}
+@media(prefers-reduced-motion:no-preference){.slot{animation:flip .35s ease-out}@keyframes flip{from{transform:rotateX(70deg);opacity:0}to{transform:none;opacity:1}}}
+</style>
+</head>
+<body>
+<header class="hero">
+<svg viewBox="0 0 1200 300" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e2230"/><stop offset=".55" stop-color="#b8483a"/><stop offset="1" stop-color="#f0a85a"/></linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff4b8"/><stop offset=".22" stop-color="#f6cf4a"/><stop offset=".6" stop-color="#d9a21b"/><stop offset="1" stop-color="#9a6a0c"/></linearGradient>
+<linearGradient id="goldD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6b52e"/><stop offset="1" stop-color="#8a5d0c"/></linearGradient>
+<linearGradient id="win" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1c2"/><stop offset="1" stop-color="#ffb347"/></linearGradient>
+<pattern id="ties" width="26" height="10" patternUnits="userSpaceOnUse"><rect width="16" height="10" fill="#3b2a22"/></pattern>
+<g id="sw"><circle r="13" fill="#2a2116"/><circle r="11" fill="none" stroke="#e0b03a" stroke-width="3"/><g class="spin"><path d="M-9 0H9M0-9V9" stroke="#e0b03a" stroke-width="2"/></g><circle r="3" fill="#fff0b0"/></g>
+<g id="dw"><circle r="25" fill="#2a2116"/><circle r="22" fill="none" stroke="#f2c444" stroke-width="4"/><g class="spin" stroke="#e0b03a" stroke-width="2.5"><path d="M-20 0H20M0-20V20M-14-14L14 14M-14 14L14-14"/></g><circle r="6" fill="#fff0b0" stroke="#9a6a0c" stroke-width="2"/></g>
+</defs>
+<rect width="1200" height="300" fill="url(#sky)"/>
+<circle cx="560" cy="214" r="70" fill="#ffd27a" opacity=".9"/>
+<path d="M0 220 L90 170 L170 205 L260 150 L360 210 L470 160 L560 200 L660 140 L760 205 L860 165 L960 210 L1060 150 L1200 200 V300 H0Z" fill="#6a3a33" opacity=".85"/>
+<path d="M0 240 L120 205 L230 232 L350 198 L480 236 L600 208 L720 238 L850 206 L980 236 L1100 210 L1200 232 V300 H0Z" fill="#3a2624"/>
+<rect y="252" width="1200" height="48" fill="#1d1715"/>
+<rect y="254" width="1200" height="10" fill="url(#ties)"/>
+<rect y="252" width="1200" height="3" fill="#9a8f86"/>
+<g class="train">
+ <g class="smoke" fill="#efe7dc"><circle cx="1061" cy="104" r="14"/><circle cx="1061" cy="104" r="18"/><circle cx="1061" cy="104" r="12"/></g>
+ <g>
+ <path d="M325 166 Q420.0 138 515 166 Z" fill="url(#goldD)"/>
+ <rect x="321" y="162" width="198" height="7" rx="3" fill="#8a5d0c"/>
+ <rect x="325" y="166" width="190" height="62" rx="8" fill="url(#gold)"/>
+ <rect x="325" y="200" width="190" height="3" fill="#8a5d0c" opacity=".6"/>
+ <rect x="343" y="172" width="24" height="22" rx="4" fill="url(#win)"/><rect x="376" y="172" width="24" height="22" rx="4" fill="url(#win)"/><rect x="408" y="172" width="24" height="22" rx="4" fill="url(#win)"/><rect x="440" y="172" width="24" height="22" rx="4" fill="url(#win)"/><rect x="473" y="172" width="24" height="22" rx="4" fill="url(#win)"/>
+ <text x="420.0" y="222" text-anchor="middle" font-family="'Black Ops One',Impact,sans-serif" font-size="17" fill="#6b4508">1177</text>
+ <rect x="339" y="228" width="162" height="6" fill="#3a2a10"/>
+ <use href="#sw" x="357" y="239"/><use href="#sw" x="385" y="239"/><use href="#sw" x="455" y="239"/><use href="#sw" x="483" y="239"/>
+</g>
+ <rect x="515" y="214" width="15" height="6" fill="#3a2a10"/>
+ <g>
+ <path d="M530 166 Q625.0 138 720 166 Z" fill="url(#goldD)"/>
+ <rect x="526" y="162" width="198" height="7" rx="3" fill="#8a5d0c"/>
+ <rect x="530" y="166" width="190" height="62" rx="8" fill="url(#gold)"/>
+ <rect x="530" y="200" width="190" height="3" fill="#8a5d0c" opacity=".6"/>
+ <rect x="548" y="172" width="24" height="22" rx="4" fill="url(#win)"/><rect x="580" y="172" width="24" height="22" rx="4" fill="url(#win)"/><rect x="613" y="172" width="24" height="22" rx="4" fill="url(#win)"/><rect x="646" y="172" width="24" height="22" rx="4" fill="url(#win)"/><rect x="678" y="172" width="24" height="22" rx="4" fill="url(#win)"/>
+ <text x="625.0" y="222" text-anchor="middle" font-family="'Black Ops One',Impact,sans-serif" font-size="17" fill="#6b4508">HArD</text>
+ <rect x="544" y="228" width="162" height="6" fill="#3a2a10"/>
+ <use href="#sw" x="562" y="239"/><use href="#sw" x="590" y="239"/><use href="#sw" x="660" y="239"/><use href="#sw" x="688" y="239"/>
+</g>
+ <rect x="720" y="214" width="15" height="6" fill="#3a2a10"/>
+ <g>
+  <rect x="735" y="176" width="82" height="52" rx="6" fill="url(#gold)"/>
+  <path d="M740 176 Q760 158 776 168 Q792 156 812 176 Z" fill="#2a2116"/>
+  <rect x="735" y="196" width="82" height="3" fill="#8a5d0c" opacity=".6"/>
+  <rect x="742" y="228" width="68" height="6" fill="#3a2a10"/>
+  <use href="#sw" x="757" y="239"/><use href="#sw" x="795" y="239"/>
+ </g>
+ <rect x="817" y="214" width="12" height="6" fill="#3a2a10"/>
+ <g>
+  <rect x="836" y="216" width="262" height="14" rx="3" fill="#3a2a10"/>
+  <path d="M905 160 H1078 A14 29 0 0 1 1078 218 H905 Z" fill="url(#gold)"/>
+  <path d="M1066 160 H1078 A14 29 0 0 1 1078 218 H1066 Z" fill="url(#goldD)"/>
+  <circle cx="1088" cy="189" r="9" fill="#9a6a0c"/><circle cx="1088" cy="189" r="4" fill="#fff0b0"/>
+  <rect x="948" y="160" width="5" height="58" fill="#9a6a0c" opacity=".7"/><rect x="1012" y="160" width="5" height="58" fill="#9a6a0c" opacity=".7"/>
+  <path d="M1050 162 L1045 118 L1077 118 L1072 162 Z" fill="url(#goldD)"/>
+  <rect x="1039" y="110" width="44" height="10" rx="3" fill="#2a2116"/>
+  <path d="M968 161 Q968 136 990 136 Q1012 136 1012 161 Z" fill="url(#gold)"/>
+  <path d="M925 161 Q925 146 938 146 Q951 146 951 161 Z" fill="url(#gold)"/>
+  <rect x="1070" y="142" width="22" height="16" rx="3" fill="#2a2116"/><circle cx="1092" cy="150" r="6" fill="#fff6c8"/>
+  <path d="M1092 150 L1180 128 L1180 172 Z" fill="#fff6c8" opacity=".18"/>
+  <rect x="830" y="130" width="78" height="88" rx="4" fill="url(#gold)"/>
+  <path d="M820 132 Q864 112 916 132 V140 H820 Z" fill="#8a5d0c"/>
+  <rect x="846" y="146" width="40" height="30" rx="4" fill="url(#win)"/>
+  <rect x="844" y="190" width="44" height="16" rx="2" fill="#b8483a"/>
+  <text x="866" y="203" text-anchor="middle" font-family="'Black Ops One',Impact,sans-serif" font-size="12" fill="#ffe9a8">HArD</text>
+  <rect x="1036" y="210" width="44" height="20" rx="6" fill="url(#goldD)"/>
+  <path d="M1094 216 L1140 252 L1094 252 Z" fill="#b8483a"/>
+  <path d="M1104 224 V252 M1116 233 V252 M1128 242 V252" stroke="#7a2a20" stroke-width="3"/>
+  <use href="#sw" x="855" y="239"/>
+  <use href="#dw" x="914" y="227"/><use href="#dw" x="968" y="227"/><use href="#dw" x="1022" y="227"/>
+  <use href="#sw" x="1074" y="239"/>
+  <rect class="rod" x="910" y="230" width="116" height="5" rx="2.5" fill="#d8d2c4"/>
+ </g>
+</g>
+</svg>
+<div class="htxt"><h1>The HArD Line</h1><div class="sub">HArD · Server 1177 · Train conductor rotation</div></div>
+</header>
+<div class="wrap">
+<div class="today" id="today"></div>
+<div class="tabs" role="tablist" id="tabs"></div>
+<section class="boardwrap" aria-label="Up next">
+  <div class="bhead"><span id="bhLeft">Up next</span><span id="bhRight"></span></div>
+  <div id="boards"></div>
+  <div id="held"></div>
+</section>
+<h2>The line</h2>
+<div class="bar"><input id="q" type="search" placeholder="Find a name" aria-label="Find a name"><span class="last" id="count"></span><button class="edit" id="edit" aria-pressed="false">Edit roster</button></div>
+<div id="addbox"></div>
+<ol class="line" id="line"></ol>
+<h2>Recent trains</h2>
+<div id="log"></div>
+<p class="note">The day flips at server reset (8 PM Central). Preview: ticks are saved on this device only. Shared saving comes when the page goes online, and then Edit roster will ask you to sign in with Google so only you can change the list.</p>
+</div>
+<div class="toast" id="toast" hidden><span id="tmsg"></span><button class="ghost" id="undo">Undo</button></div>
+<script>
+{
+const R3=["Gilatien", "KingCrypto007", "indiexp", "KRAZYDŐG", "Arinavy1", "JTBlitches", "PowderRiver", "AnGeLCrUeL", "HeathDH", "SoggyOreos", "ChemicalRose", "GR8CHAOS", "Gigantes8", "Seebers", "Pwr12", "BigMamaKris", "Velvetthunder43", "Rogue Tactix", "Guns of Brixton", "Bobbi babe", "Num001", "Bushwaker", "JayT94", "General Milktoast", "TRIP1084", "Wolfie 울피", "Coffey blazer", "AnderFerre", "TIME BOMB", "Shindha", "MikeroniNcheese", "Safetyguy", "124DEEBO", "Veexia", "Barry McCockenher", "TooTiredd", "alchemist neko 냥", "Killerking22", "Ed Winchester", "TheBindu", "BadBïtchBarbie", "big maan", "EnjoyTheRandom", "ATOMICNEWB", "Delta Red One", "SkadiNoir", "jro619", "BrasilUDI", "Strappeduphippy", "MickeySmitty", "Himothyyyyyyy", "Tenbagz", "Gunnernoob", "MAL TOO", "ShadowReaper", "flipmodE", "DudeQuake", "trutomcat32", "hhh1113", "Culikitaka01", "We Ride At Dawn"];
+const R45=["MALICE", "Robby", "Stormie122폭풍", "alca21", "RGun", "ButterChicken1", "NukePwr12", "iSolei", "A Ocaña", "I TREX I", "HodgePodgeWes"];
+const GROUPS={r3:{label:'R3 group',days:'Mon to Thu'},r45:{label:'R4/R5 group',days:'Fri to Sun'}};
+const KEY='tc1177.v1';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+// Game day = server time (UTC-2): it rolls over at server reset, 8 PM Central in winter.
+const gameDay=()=>{const s=new Date(Date.now()-2*3600e3);return new Date(s.getUTCFullYear(),s.getUTCMonth(),s.getUTCDate())};
+const now=gameDay;
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const fmt=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})};
+const todayGroup=()=>{const w=now().getDay();return (w>=1&&w<=4)?'r3':'r45'};
+let st;
+try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!st||!st.groups)st={groups:{r3:{line:R3.slice(),held:[],log:[]},r45:{line:R45.slice(),held:[],log:[]}}};
+if(!st.groups.r45.line.length&&!st.groups.r45.log.length)st.groups.r45.line=R45.slice();
+let editing=false, emsg='', justRan='', armShuffle=false;
+let view=todayGroup(), undoSnap=null, tmr=null, lastDay=ymd(now());
+setInterval(()=>{const d=ymd(now());if(d!==lastDay){lastDay=d;view=todayGroup();render()}},60000);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const g=()=>st.groups[view];
+const lastRun=(grp,name)=>{const e=grp.log.find(x=>x.name===name&&!x.skip);return e?e.date:null};
+const SIZE={r3:12,r45:6};
+// Each group's pool covers its own stretch: R3 Mon-Thu, R4/R5 Fri-Sun. Outside its days, a group shows its next stretch.
+const weekKey=gk=>{const d=now(),w=d.getDay(),k=new Date(d);
+  if(gk==='r3')k.setDate(d.getDate()+(w>=5?8-w:w===0?1:1-w));
+  else k.setDate(d.getDate()+(w===0?-2:w===6?-1:5-w));return ymd(k)};
+const ensurePool=(gk=view)=>{const POOL=SIZE[gk],grp=st.groups[gk],wk=weekKey(gk),from=winStart(wk,gk);if(!grp.pool||grp.pool.week!==wk)grp.pool={week:wk,names:grp.line.slice(0,POOL)};
+  if(grp.pool.size!==POOL){const keep=grp.pool.names.filter(n=>grp.log.some(x=>x.name===n&&!x.skip&&x.date>=from));grp.pool.names=keep.concat(grp.line.filter(n=>!keep.includes(n)).slice(0,POOL-keep.length));grp.pool.size=POOL}grp.pool.from=from;grp.pool.names=grp.pool.names.filter(n=>grp.line.includes(n));return grp.pool};
+const weekRange=(wk,gk)=>{const [y,m,d]=wk.split('-').map(Number),a=new Date(y,m-1,d),b=new Date(y,m-1,d+(gk==='r3'?3:2));const s=a.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});return s+' – '+(a.getMonth()===b.getMonth()?b.getDate():b.toLocaleDateString('en-US',{month:'short',day:'numeric'}))};
+// A run counts for a stretch if it happened after the other group's stretch began (early runs count).
+const winStart=(wk,gk)=>{const [y,m,d]=wk.split('-').map(Number);return ymd(new Date(y,m-1,d-(gk==='r3'?3:4)))};
+const ranEntry=(grp,n)=>grp.log.find(x=>x.name===n&&!x.skip&&x.date>=grp.pool.from);
+const ranThisWeek=(grp,n)=>{const e=ranEntry(grp,n);return e?e.date:null};
+// Times shown in Central for everyone, so the alliance sees one clock.
+const tfmt=ts=>ts?new Date(ts).toLocaleTimeString('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'})+' CT':'';
+const upNext=grp=>grp.line.filter(n=>!grp.held.includes(n)).slice(0,2);
+const tabs=document.getElementById('tabs');
+function renderTabs(){const tg=todayGroup();tabs.innerHTML=Object.entries(GROUPS).map(([k,v])=>`<button role="tab" data-k="${k}" aria-selected="${k===view}">${v.label}${k===tg?'<span class="live">Today</span>':''}<small>${v.days}</small></button>`).join('')}
+function render(){
+  const d=now(),grp=g(),tg=todayGroup();
+  document.getElementById('today').innerHTML=`Game day <b>${esc(d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'}))}</b> · ${esc(GROUPS[tg].label)} runs today`;
+  renderTabs();
+  document.getElementById('bhLeft').textContent=view===tg?'Up next for today':'Up next on '+GROUPS[view].days;
+  document.getElementById('bhRight').textContent=grp.line.length+' in line';
+  const pool=ensurePool(),POOL=SIZE[view];
+  const up=pool?pool.names:upNext(grp),B=document.getElementById('boards');
+  if(pool&&grp.line.length){const left=pool.names.filter(n=>!ranThisWeek(grp,n)).length;
+    document.getElementById('bhLeft').innerHTML='<span class="ptitle">Conductor Candidates for the week of '+esc(weekRange(pool.week,view))+'</span>';
+    document.getElementById('bhRight').textContent=left+' of '+pool.names.length+' still to run';
+    B.innerHTML='<div class="pool">'+pool.names.map(n=>{const r=ranThisWeek(grp,n);return `<div class="cand${r?' ran':''}${(pool.fresh||[]).includes(n)&&!r?' fresh':''}"><span class="bname">${esc(n)}${(pool.fresh||[]).includes(n)&&!r?'<small class="new">Next up, stepped in</small>':''}</span>${r?`<span class="stamp${r&&justRan===n?' pop':''}">Ran ${esc(fmt(r))}${ranEntry(grp,n).ts?'<br>'+esc(tfmt(ranEntry(grp,n).ts)):''}</span>`:`<span class="cbtns"><button class="go" data-a="done" data-n="${esc(n)}">Ran it ✓</button>${editing?`<button class="ghost" data-a="skip" data-n="${esc(n)}">Skip</button>`:''}</span>`}</div>`}).join('')+'</div>'}
+  else if(!grp.line.length){B.innerHTML=`<div class="empty">No names yet for the ${esc(GROUPS[view].label)}. Send the list and it goes here.</div>`}
+  else B.innerHTML='<div class="boards">'+[0,1].map(i=>{const n=up[i];return n?`<div class="slot"><span class="tn">Train ${i+1}</span><span class="bname">${esc(n)}</span><div class="btns"><button class="go" data-a="done" data-n="${esc(n)}">Ran it ✓</button>${editing?`<button class="ghost" data-a="hold" data-n="${esc(n)}">Can't make it</button>`:''}</div></div>`:`<div class="slot"><span class="tn">Train ${i+1}</span><span class="bname">Nobody free</span></div>`}).join('')+'</div>';
+  document.getElementById('held').innerHTML=(!pool&&grp.held.length)?`<div class="held">Keeping their spot: ${grp.held.map(n=>`<span>${esc(n)}${editing?` <button class="ghost" data-a="unhold" data-n="${esc(n)}">Back in</button>`:''}</span>`).join(' ')}</div>`:'';
+  const q=document.getElementById('q').value.trim().toLowerCase();
+  const rows=grp.line.map((n,i)=>({n,i})).filter(r=>!q||r.n.toLowerCase().includes(q));
+  document.getElementById('count').textContent=q?rows.length+' found':'';
+  document.getElementById('edit').setAttribute('aria-pressed',editing);document.getElementById('edit').textContent=editing?'Done editing':'Edit roster';
+  const other=view==='r3'?'r45':'r3';
+  document.getElementById('addbox').innerHTML=editing?`<form class="add" id="addf"><input id="newn" placeholder="New name for the ${esc(GROUPS[view].label)}" aria-label="New name" autocomplete="off"><button type="submit">Add to back</button><button type="button" class="ghost2" data-e="shuffle">${armShuffle?'Tap again to shuffle':'Shuffle the line'}</button><button type="button" class="ghost2" data-e="repool">Refill this week\'s ${SIZE[view]}</button></form><div class="msg">${esc(emsg)}</div>`:'';
+  if(editing){document.getElementById('line').innerHTML=rows.map(({n,i})=>`<li class="ed"><span class="pos">${i+1}</span><input class="ren" data-n="${esc(n)}" value="${esc(n)}" aria-label="Rename ${esc(n)}"><span class="ctl"><button data-e="top" data-n="${esc(n)}" title="Move to front" aria-label="Move ${esc(n)} to front">⤒</button><button data-e="up" data-n="${esc(n)}" aria-label="Move ${esc(n)} up">▲</button><button data-e="down" data-n="${esc(n)}" aria-label="Move ${esc(n)} down">▼</button><button data-e="move" data-n="${esc(n)}">To ${esc(GROUPS[other].label.replace(' group',''))}</button><button class="rm" data-e="rm" data-n="${esc(n)}">Remove</button></span></li>`).join('')||'<li><span class="nm">No names</span></li>'}
+  else document.getElementById('line').innerHTML=rows.map(({n,i})=>{const lr=lastRun(grp,n);const tag=up.includes(n)?(pool?(ranThisWeek(grp,n)?'<span class="tag w">Ran this week</span>':'<span class="tag">This week</span>'):'<span class="tag">Up next</span>'):grp.held.includes(n)?'<span class="tag w">Keeping spot</span>':'';return `<li><span class="pos">${i+1}</span><span class="nm">${esc(n)}</span>${tag}<span class="last">${lr?'Last ran '+esc(fmt(lr)):'Not yet'}</span></li>`}).join('')||'<li><span class="nm">No matches</span></li>';
+  const L=grp.log.slice(0,15);
+  document.getElementById('log').innerHTML=L.length?`<table><thead><tr><th>Date</th><th>Time</th><th>Conductor</th></tr></thead><tbody>${L.map(e=>`<tr><td class="d">${esc(fmt(e.date))}</td><td class="d">${esc(tfmt(e.ts))}</td><td>${esc(e.name)}${e.skip?' <span class="tag w">Skipped</span>':''}${editing?` <button class="edit" data-e="unlog" data-i="${grp.log.indexOf(e)}">Delete</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="last">No trains ticked off yet. When someone runs theirs, tap Ran it and the date lands here.</p>';
+}
+function toast(msg){document.getElementById('tmsg').textContent=msg;const t=document.getElementById('toast');t.hidden=false;clearTimeout(tmr);tmr=setTimeout(()=>{t.hidden=true;undoSnap=null},7000)}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.k){view=t.dataset.k;render();return}
+  if(t.id==='edit'){editing=!editing;emsg='';render();return}
+  if(t.dataset.e==='shuffle'&&!armShuffle){armShuffle=true;render();setTimeout(()=>{if(armShuffle){armShuffle=false;render()}},4000);return}
+  if(t.dataset.e){armShuffle=false;const grp=g(),n=t.dataset.n,e=t.dataset.e,i=grp.line.indexOf(n);undoSnap=JSON.parse(JSON.stringify(st));
+    if(e==='shuffle'){const L=grp.line;for(let k=L.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[L[k],L[j]]=[L[j],L[k]]}
+      {const POOL=SIZE[view];const p=ensurePool();const keep=p.names.filter(n=>ranThisWeek(grp,n));p.names=keep.concat(L.filter(n=>!keep.includes(n)).slice(0,POOL-keep.length));p.fresh=[]}
+      toast('Line shuffled, and this week\'s '+SIZE[view]+' redrawn.')}
+    if(e==='repool'){const POOL=SIZE[view],p=ensurePool();const keep=p.names.filter(n=>ranThisWeek(grp,n));p.names=keep.concat(grp.line.filter(n=>!keep.includes(n)).slice(0,POOL-keep.length));p.size=POOL;toast('This week\'s '+POOL+' refilled from the front of the line.')}
+    if(e==='top'&&i>0){grp.line.splice(i,1);grp.line.unshift(n)}
+    if(e==='up'&&i>0){[grp.line[i-1],grp.line[i]]=[grp.line[i],grp.line[i-1]]}
+    if(e==='down'&&i>=0&&i<grp.line.length-1){[grp.line[i+1],grp.line[i]]=[grp.line[i],grp.line[i+1]]}
+    if(e==='rm'){grp.line.splice(i,1);grp.held=grp.held.filter(x=>x!==n);toast(n+' removed.')}
+    if(e==='move'){const o=st.groups[view==='r3'?'r45':'r3'];if(o.line.includes(n)){emsg=n+' is already in the other group.'}else{grp.line.splice(i,1);grp.held=grp.held.filter(x=>x!==n);o.line.push(n);toast(n+' moved to the back of the '+GROUPS[view==='r3'?'r45':'r3'].label+'.')}}
+    if(e==='unlog'){const k=+t.dataset.i;const x=grp.log[k];if(x){grp.log.splice(k,1);toast('Removed '+x.name+' from the log.')}}
+    save();render();return}
+  if(t.id==='undo'){if(undoSnap){st=undoSnap;undoSnap=null;save();render()}document.getElementById('toast').hidden=true;return}
+  const a=t.dataset.a,n=t.dataset.n,grp=g();if(!a)return;
+  undoSnap=JSON.parse(JSON.stringify(st));
+  justRan=a==='done'?n:'';
+  if(a==='done'){grp.line=grp.line.filter(x=>x!==n);grp.line.push(n);grp.held=grp.held.filter(x=>x!==n);grp.log.unshift({name:n,date:ymd(now()),ts:Date.now()});toast(n+' ticked for '+fmt(ymd(now()))+', moved to the back.')}
+  if(a==='skip'){const p=ensurePool(),i=p.names.indexOf(n);grp.line=grp.line.filter(x=>x!==n);grp.line.push(n);
+    const nx=grp.line.find(x=>!p.names.includes(x));p.fresh=(p.fresh||[]).filter(x=>x!==n);
+    if(nx&&nx!==n){p.names.splice(i,1,nx);p.fresh.push(nx)}else p.names.splice(i,1);
+    grp.log.unshift({name:n,date:ymd(now()),ts:Date.now(),skip:true});toast(n+' skipped to the back.'+(nx&&nx!==n?' '+nx+' is in.':''))}
+  if(a==='hold'){if(!grp.held.includes(n))grp.held.push(n);toast(n+' keeps their spot. Next person is up.')}
+  if(a==='unhold'){grp.held=grp.held.filter(x=>x!==n);toast(n+' is back up.')}
+  save();render();
+});
+document.getElementById('q').addEventListener('input',render);
+const allNames=()=>new Set([...st.groups.r3.line,...st.groups.r45.line]);
+document.addEventListener('submit',e=>{if(e.target.id!=='addf')return;e.preventDefault();const v=document.getElementById('newn').value.trim();if(!v)return;
+  if(allNames().has(v)){emsg=v+' is already on a list.';render();return}
+  undoSnap=JSON.parse(JSON.stringify(st));g().line.push(v);emsg='';save();render();toast(v+' added to the back.');document.getElementById('newn').focus()});
+document.addEventListener('change',e=>{const el=e.target;if(!el.classList.contains('ren'))return;const old=el.dataset.n,v=el.value.trim();if(!v||v===old){el.value=old;return}
+  if(allNames().has(v)){emsg=v+' is already on a list.';render();return}
+  undoSnap=JSON.parse(JSON.stringify(st));const grp=g();grp.line=grp.line.map(x=>x===old?v:x);grp.held=grp.held.map(x=>x===old?v:x);grp.log.forEach(x=>{if(x.name===old)x.name=v});emsg='';save();render();toast(old+' renamed to '+v+'.')});
+render();
+}
+</script>
+</body>
+</html>

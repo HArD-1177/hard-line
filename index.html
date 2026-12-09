@@ -298,7 +298,8 @@ const tabs=document.getElementById('tabs');
 // VS MVP: one pick for Sunday evening from every player, no rotation limits. Mon-Sat shows the coming Sunday.
 const vsDay=()=>{const d=now(),w=d.getDay(),k=new Date(d);k.setDate(d.getDate()+(w===0?0:7-w));return ymd(k)};
 const mvpWeek=vsDay;
-const vsData=()=>(LIVE?remote.mvp.vs:st.mvp.vs)||{picks:{}};
+// Picks: anyone can choose (vs/{date} docs); older editor picks in state/vs are kept for history.
+const vsData=()=>{const a=(LIVE?remote.mvp.vs:st.mvp.vs)||{picks:{}};return {picks:{...a.picks,...(LIVE?remote.vsPicks||{}:{})}}};
 const allPlayers=()=>[...new Set([...st.groups.r3.line,...st.groups.r45.line])].sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'}));
 const grpOf=n=>st.groups.r3.line.includes(n)?'R3':st.groups.r45.line.includes(n)?'R4/R5':'';
 function renderMvp(){
@@ -308,10 +309,10 @@ function renderMvp(){
   document.getElementById('bhRight').textContent=day===today?'Tonight':'Coming up';
   const q=(document.getElementById('vq')?.value||'').trim().toLowerCase();
   document.getElementById('boards').innerHTML=`<div class="mrow now"><span class="mday"><b>Sunday</b>${esc(fmt(day))}</span><span class="mname${pick?'':' unset'}">${pick?'<span class="crown">★</span>'+esc(pick):'Not picked yet'}</span></div>`+
-    (editing?`<div class="vsedit"><input id="vq" type="search" placeholder="Find a player (${players.length})" value="${esc(q)}" aria-label="Find a player"><div class="vlist">${players.filter(p=>!q||p.toLowerCase().includes(q)).map(p=>`<button class="vpick${p===pick?' on':''}" data-vs="${esc(p)}"><span>${esc(p)}</span><small>${esc(grpOf(p))}${counts[p]?' · MVP '+counts[p]+'×, last '+esc(fmt(last[p])):''}</small></button>`).join('')}</div>${pick?'<button class="ghost" data-vs="">Clear pick</button>':''}</div>`:'');
+    (true?`<div class="vsedit"><input id="vq" type="search" placeholder="Find a player (${players.length})" value="${esc(q)}" aria-label="Find a player"><div class="vlist">${players.filter(p=>!q||p.toLowerCase().includes(q)).map(p=>`<button class="vpick${p===pick?' on':''}" data-vs="${esc(p)}"><span>${esc(p)}</span><small>${esc(grpOf(p))}${counts[p]?' · MVP '+counts[p]+'×, last '+esc(fmt(last[p])):''}</small></button>`).join('')}</div>${pick&&(editing||!LIVE)?'<button class="ghost" data-vs="">Clear pick</button>':''}</div>`:'');
   const hist=Object.entries(data.picks).filter(([d])=>d!==day).sort().reverse().slice(0,8);
   document.getElementById('held').innerHTML=(hist.length?`<div class="vhist"><b>Past VS MVPs</b>${hist.map(([d,n])=>`<span>${esc(fmt(d))}: ${esc(n)}</span>`).join('')}</div>`:'')+
-    `<div class="medit"><button class="edit" data-edit="1" aria-pressed="${editing}">${editing?'Done editing':(LIVE&&!isEditor?'Editor sign-in':'Pick the MVP')}</button></div>`;
+    `<div class="medit"><button class="edit" data-edit="1" aria-pressed="${editing}">${editing?'Done editing':(LIVE&&!isEditor?'Editor sign-in':'Editor tools')}</button></div>`;
 }
 function renderTabs(){const tg=todayGroup();tabs.innerHTML=Object.entries(GROUPS).map(([k,v])=>`<button role="tab" data-k="${k}" aria-selected="${k===view}">${v.label}${k===tg?'<span class="live">Today</span>':''}<small>${v.days}</small></button>`).join('')}
 function render(){
@@ -386,7 +387,7 @@ document.addEventListener('submit',e=>{if(e.target.id!=='addf')return;e.preventD
   undoSnap={st:clone(st),made:[],gone:[]};g().line.push(v);emsg='';save();if(LIVE)writeAll();render();toast(v+' added to the back.');document.getElementById('newn').focus()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-vs]');if(!b)return;const day=vsDay(),v=b.dataset.vs;
   undoSnap=null;const cur=clone(vsData());if(v)cur.picks[day]=v;else delete cur.picks[day];
-  if(LIVE){remote.mvp.vs=cur;fb.setMvp('vs',cur).catch(err=>toast('Could not save: '+(err.code||err.message)))}else{st.mvp.vs=cur;save()}
+  if(LIVE){remote.vsPicks=remote.vsPicks||{};if(v)remote.vsPicks[day]=v;else delete remote.vsPicks[day];(v?fb.setVs(day,v):fb.clearVs(day)).catch(err=>toast('Could not save: '+(err.code||err.message)))}else{st.mvp.vs=cur;save()}
   render();toast(v?v+' is VS MVP for '+fmt(day)+'.':'VS MVP cleared for '+fmt(day)+'.')});
 document.addEventListener('input',e=>{if(e.target.id==='vq'){const pos=e.target.selectionStart;render();const n=document.getElementById('vq');n.focus();n.setSelectionRange(pos,pos)}});
 document.addEventListener('change',e=>{const el=e.target;if(!el.classList.contains('ren'))return;const old=el.dataset.n,v=el.value.trim();if(!v||v===old){el.value=old;return}
@@ -410,6 +411,9 @@ async function realFB(){
     delLog:id=>F.deleteDoc(F.doc(db,'log',id)),
     writeState:groups=>F.setDoc(F.doc(db,'state','main'),{groups,ts:F.serverTimestamp()}),
     setPool:(id,p)=>F.setDoc(F.doc(db,'pools',id),p),
+    onVs:cb=>F.onSnapshot(F.collection(db,'vs'),s=>{const o={};s.forEach(d=>o[d.id]=d.data().name);cb(o)}),
+    setVs:(day,name)=>F.setDoc(F.doc(db,'vs',day),{name,ts:F.serverTimestamp()}),
+    clearVs:day=>F.deleteDoc(F.doc(db,'vs',day)),
     onMvp:(id,cb)=>F.onSnapshot(F.doc(db,'state',id),s=>cb(s.exists()?s.data():null)),
     setMvp:(id,d)=>F.setDoc(F.doc(db,'state',id),d),
     createPool:(id,p)=>F.setDoc(F.doc(db,'pools',id),p),
@@ -426,6 +430,7 @@ if(LIVE){(async()=>{
   fb.onPools(p=>{remote.pools=p;go()});
   fb.onLog(l=>{remote.log=l;go()});
   fb.onMvp('vs',d=>{remote.mvp.vs=d||{picks:{}};render()});
+  fb.onVs(o=>{remote.vsPicks=o;render()});
   if(fb.onAuth)fb.onAuth(u=>{if(u&&!isEditor)fb.checkEditor().then(ok=>{if(ok){isEditor=true;render()}})});
 })()}
 }

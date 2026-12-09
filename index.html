@@ -103,6 +103,12 @@ li.ed .ren{flex:1 1 160px;min-height:40px;font:16px Barlow,sans-serif;border:1px
 .mday{font:600 16px Barlow,sans-serif;color:#c9ced3}.mday b{display:block;color:var(--bink);font:700 18px "Barlow Condensed",sans-serif}
 .mname{font:700 clamp(20px,5vw,26px)/1.1 "Barlow Condensed",sans-serif;overflow-wrap:anywhere}.mname.unset{color:#7d858c;font-weight:600}
 .mrow select{width:100%;min-height:44px;font:16px Barlow,sans-serif;border-radius:8px;border:1px solid #ffffff33;background:#14171a;color:var(--bink);padding:0 8px}
+.vsedit{margin-top:12px;display:grid;gap:10px}
+.vsedit input{min-height:44px;font:16px Barlow,sans-serif;border-radius:10px;border:1px solid #ffffff33;background:#14171a;color:var(--bink);padding:0 12px}
+.vlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;max-height:420px;overflow:auto}
+.vpick{min-height:48px;text-align:left;border:1px solid #ffffff22;border-radius:10px;background:var(--board2);color:var(--bink);padding:6px 10px;font:600 16px Barlow,sans-serif;cursor:pointer}
+.vpick small{display:block;font-weight:400;font-size:13px;color:#9aa3ab}.vpick.on{border-color:#f2c14e;background:#3a3216}
+.vhist{margin-top:12px;color:#c9ced3;font-size:15px;display:flex;flex-wrap:wrap;gap:4px 14px}.vhist b{width:100%;color:var(--bink)}
 .medit{margin-top:12px;display:flex;justify-content:flex-end}
 .crown{color:#f2c14e;margin-right:6px}
 .pool{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
@@ -223,7 +229,7 @@ li.ed .ren{flex:1 1 160px;min-height:40px;font:16px Barlow,sans-serif;border:1px
 {
 const R3=["Gilatien", "KingCrypto007", "indiexp", "KRAZYDŐG", "Arinavy1", "JTBlitches", "PowderRiver", "AnGeLCrUeL", "HeathDH", "SoggyOreos", "ChemicalRose", "GR8CHAOS", "Gigantes8", "Seebers", "Pwr12", "BigMamaKris", "Velvetthunder43", "Rogue Tactix", "Guns of Brixton", "Bobbi babe", "Num001", "Bushwaker", "JayT94", "General Milktoast", "TRIP1084", "Wolfie 울피", "Coffey blazer", "AnderFerre", "TIME BOMB", "Shindha", "MikeroniNcheese", "Safetyguy", "124DEEBO", "Veexia", "Barry McCockenher", "TooTiredd", "alchemist neko 냥", "Killerking22", "Ed Winchester", "TheBindu", "BadBïtchBarbie", "big maan", "EnjoyTheRandom", "ATOMICNEWB", "Delta Red One", "SkadiNoir", "jro619", "BrasilUDI", "Strappeduphippy", "MickeySmitty", "Himothyyyyyyy", "Tenbagz", "Gunnernoob", "MAL TOO", "ShadowReaper", "flipmodE", "DudeQuake", "trutomcat32", "hhh1113", "Culikitaka01", "We Ride At Dawn"];
 const R45=["MALICE", "Robby", "Stormie122폭풍", "alca21", "RGun", "ButterChicken1", "NukePwr12", "iSolei", "A Ocaña", "I TREX I", "HodgePodgeWes"];
-const GROUPS={r3:{label:'R3 group',days:'Mon to Thu'},r45:{label:'R4/R5 group',days:'Fri to Sun'},mvp:{label:'VS MVP',days:'Mon to Sat'}};
+const GROUPS={r3:{label:'R3 group',days:'Mon to Thu'},r45:{label:'R4/R5 group',days:'Fri to Sun'},mvp:{label:'VS MVP',days:'Sunday evening'}};
 const KEY='tc1177.v1';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -246,7 +252,7 @@ let isEditor=false, fb=null, remote={state:null,pools:{},log:[],ready:false,mvp:
 if(!st.mvp)st.mvp={};
 let editing=false, emsg='', justRan='', armShuffle=false;
 let view=todayGroup(), undoSnap=null, tmr=null, lastDay=ymd(now());
-setInterval(()=>{const d=ymd(now());if(d!==lastDay){lastDay=d;if(LIVE&&mvpWeek()!==lastMvpWk){location.reload();return}view=view==='mvp'?'mvp':todayGroup();render()}},60000);
+setInterval(()=>{const d=ymd(now());if(d!==lastDay){lastDay=d;view=view==='mvp'?'mvp':todayGroup();render()}},60000);
 const save=()=>{if(!LIVE){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}};
 const clone=o=>JSON.parse(JSON.stringify(o));
 const msOf=ts=>ts==null?Date.now():typeof ts==='number'?ts:ts.toMillis?ts.toMillis():Date.now();
@@ -289,21 +295,23 @@ const ranThisWeek=(grp,n)=>{const e=ranEntry(grp,n);return e?e.date:null};
 const tfmt=ts=>ts?new Date(ts).toLocaleTimeString('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'})+' CT':'';
 const upNext=grp=>grp.line.filter(n=>!grp.held.includes(n)).slice(0,2);
 const tabs=document.getElementById('tabs');
-// VS week runs Mon-Sat; on Sunday the editor fills in the coming week, so Sunday shows next week.
-const mvpWeek=()=>{const d=now(),w=d.getDay(),k=new Date(d);k.setDate(d.getDate()+(w===0?1:1-w));return ymd(k)};
-const mvpDays=wk=>{const [y,m,d]=wk.split('-').map(Number);return [0,1,2,3,4,5].map(i=>ymd(new Date(y,m-1,d+i)))};
-const mvpData=wk=>(LIVE?remote.mvp[wk]:st.mvp[wk])||{days:{}};
+// VS MVP: one pick for Sunday evening from every player, no rotation limits. Mon-Sat shows the coming Sunday.
+const vsDay=()=>{const d=now(),w=d.getDay(),k=new Date(d);k.setDate(d.getDate()+(w===0?0:7-w));return ymd(k)};
+const mvpWeek=vsDay;
+const vsData=()=>(LIVE?remote.mvp.vs:st.mvp.vs)||{picks:{}};
 const allPlayers=()=>[...new Set([...st.groups.r3.line,...st.groups.r45.line])].sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'}));
+const grpOf=n=>st.groups.r3.line.includes(n)?'R3':st.groups.r45.line.includes(n)?'R4/R5':'';
 function renderMvp(){
-  const wk=mvpWeek(),days=mvpDays(wk),data=mvpData(wk),today=ymd(now()),set=days.filter(d=>data.days[d]).length,players=allPlayers();
-  document.getElementById('bhLeft').innerHTML='<span class="ptitle">VS MVP for the week of '+esc(fmt(days[0]))+' – '+esc(fmt(days[5]))+'</span>';
-  document.getElementById('bhRight').textContent=set+' of 6 days set';
-  document.getElementById('boards').innerHTML='<div class="mvp">'+days.map(d=>{const n=data.days[d]||'';const [y,m,dd]=d.split('-').map(Number);const dt=new Date(y,m-1,dd);
-    const lab=`<span class="mday"><b>${esc(dt.toLocaleDateString('en-US',{weekday:'long'}))}</b>${esc(dt.toLocaleDateString('en-US',{month:'short',day:'numeric'}))}</span>`;
-    const val=editing?`<select data-mvp="${esc(d)}" aria-label="MVP for ${esc(fmt(d))}"><option value="">Not set</option>${players.map(p=>`<option${p===n?' selected':''}>${esc(p)}</option>`).join('')}${n&&!players.includes(n)?`<option selected>${esc(n)}</option>`:''}</select>`
-      :`<span class="mname${n?'':' unset'}">${n?'<span class="crown">★</span>'+esc(n):'Not set yet'}</span>`;
-    return `<div class="mrow${d===today?' now':''}">${lab}${val}</div>`}).join('')+'</div>';
-  document.getElementById('held').innerHTML=`<div class="medit"><button class="edit" data-edit="1" aria-pressed="${editing}">${editing?'Done editing':(LIVE&&!isEditor?'Editor sign-in':'Edit MVPs')}</button></div>`;
+  const day=vsDay(),data=vsData(),pick=data.picks[day]||'',today=ymd(now()),players=allPlayers();
+  const counts={},last={};Object.entries(data.picks).sort().forEach(([d,n])=>{counts[n]=(counts[n]||0)+1;last[n]=d});
+  document.getElementById('bhLeft').innerHTML='<span class="ptitle">VS MVP for Sunday evening, '+esc(new Date(day+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}))+'</span>';
+  document.getElementById('bhRight').textContent=day===today?'Tonight':'Coming up';
+  const q=(document.getElementById('vq')?.value||'').trim().toLowerCase();
+  document.getElementById('boards').innerHTML=`<div class="mrow now"><span class="mday"><b>Sunday</b>${esc(fmt(day))}</span><span class="mname${pick?'':' unset'}">${pick?'<span class="crown">★</span>'+esc(pick):'Not picked yet'}</span></div>`+
+    (editing?`<div class="vsedit"><input id="vq" type="search" placeholder="Find a player (${players.length})" value="${esc(q)}" aria-label="Find a player"><div class="vlist">${players.filter(p=>!q||p.toLowerCase().includes(q)).map(p=>`<button class="vpick${p===pick?' on':''}" data-vs="${esc(p)}"><span>${esc(p)}</span><small>${esc(grpOf(p))}${counts[p]?' · MVP '+counts[p]+'×, last '+esc(fmt(last[p])):''}</small></button>`).join('')}</div>${pick?'<button class="ghost" data-vs="">Clear pick</button>':''}</div>`:'');
+  const hist=Object.entries(data.picks).filter(([d])=>d!==day).sort().reverse().slice(0,8);
+  document.getElementById('held').innerHTML=(hist.length?`<div class="vhist"><b>Past VS MVPs</b>${hist.map(([d,n])=>`<span>${esc(fmt(d))}: ${esc(n)}</span>`).join('')}</div>`:'')+
+    `<div class="medit"><button class="edit" data-edit="1" aria-pressed="${editing}">${editing?'Done editing':(LIVE&&!isEditor?'Editor sign-in':'Pick the MVP')}</button></div>`;
 }
 function renderTabs(){const tg=todayGroup();tabs.innerHTML=Object.entries(GROUPS).map(([k,v])=>`<button role="tab" data-k="${k}" aria-selected="${k===view}">${v.label}${k===tg?'<span class="live">Today</span>':''}<small>${v.days}</small></button>`).join('')}
 function render(){
@@ -376,10 +384,11 @@ const allNames=()=>new Set([...st.groups.r3.line,...st.groups.r45.line]);
 document.addEventListener('submit',e=>{if(e.target.id!=='addf')return;e.preventDefault();const v=document.getElementById('newn').value.trim();if(!v)return;
   if(allNames().has(v)){emsg=v+' is already on a list.';render();return}
   undoSnap={st:clone(st),made:[],gone:[]};g().line.push(v);emsg='';save();if(LIVE)writeAll();render();toast(v+' added to the back.');document.getElementById('newn').focus()});
-document.addEventListener('change',e=>{const el=e.target;if(!el.dataset.mvp)return;const wk=mvpWeek(),d=el.dataset.mvp,v=el.value;
-  undoSnap=null;const cur=clone(mvpData(wk));cur.week=wk;if(v)cur.days[d]=v;else delete cur.days[d];
-  if(LIVE){remote.mvp[wk]=cur;fb.setMvp('mvp_'+wk,cur).catch(err=>toast('Could not save: '+(err.code||err.message)))}else{st.mvp[wk]=cur;save()}
-  render();toast(v?v+' is MVP for '+fmt(d)+'.':'MVP cleared for '+fmt(d)+'.')});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-vs]');if(!b)return;const day=vsDay(),v=b.dataset.vs;
+  undoSnap=null;const cur=clone(vsData());if(v)cur.picks[day]=v;else delete cur.picks[day];
+  if(LIVE){remote.mvp.vs=cur;fb.setMvp('vs',cur).catch(err=>toast('Could not save: '+(err.code||err.message)))}else{st.mvp.vs=cur;save()}
+  render();toast(v?v+' is VS MVP for '+fmt(day)+'.':'VS MVP cleared for '+fmt(day)+'.')});
+document.addEventListener('input',e=>{if(e.target.id==='vq'){const pos=e.target.selectionStart;render();const n=document.getElementById('vq');n.focus();n.setSelectionRange(pos,pos)}});
 document.addEventListener('change',e=>{const el=e.target;if(!el.classList.contains('ren'))return;const old=el.dataset.n,v=el.value.trim();if(!v||v===old){el.value=old;return}
   if(allNames().has(v)){emsg=v+' is already on a list.';render();return}
   undoSnap={st:clone(st),made:[],gone:[]};const grp=g();grp.line=grp.line.map(x=>x===old?v:x);grp.held=grp.held.map(x=>x===old?v:x);if(grp.pool)grp.pool.names=grp.pool.names.map(x=>x===old?v:x);grp.log.forEach(x=>{if(x.name===old){x.name=v;if(LIVE&&x.id)fb.setLog(x.id,{name:v,group:x.group,date:x.date,ts:x.ts,skip:!!x.skip}).catch(()=>{})}});emsg='';save();if(LIVE)writeAll();render();toast(old+' renamed to '+v+'.')});
@@ -416,7 +425,7 @@ if(LIVE){(async()=>{
   fb.onState(s=>{remote.state=s;go()});
   fb.onPools(p=>{remote.pools=p;go()});
   fb.onLog(l=>{remote.log=l;go()});
-  {const wk=mvpWeek();fb.onMvp('mvp_'+wk,d=>{remote.mvp[wk]=d||{days:{}};render()})}
+  fb.onMvp('vs',d=>{remote.mvp.vs=d||{picks:{}};render()});
   if(fb.onAuth)fb.onAuth(u=>{if(u&&!isEditor)fb.checkEditor().then(ok=>{if(ok){isEditor=true;render()}})});
 })()}
 }

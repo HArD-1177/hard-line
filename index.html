@@ -206,7 +206,7 @@ li.ed .ren{flex:1 1 160px;min-height:40px;font:16px Barlow,sans-serif;border:1px
 <ol class="line" id="line"></ol>
 <h2>Recent trains</h2>
 <div id="log"></div>
-<p class="note">The day flips at server reset (8 PM Central). Preview: ticks are saved on this device only. Shared saving comes when the page goes online, and then Edit roster will ask you to sign in with Google so only you can change the list.</p>
+<p class="note">The day flips at server reset (8 PM Central). Times are shown in Central. <span id="mode"></span></p>
 </div>
 <div class="toast" id="toast" hidden><span id="tmsg"></span><button class="ghost" id="undo">Undo</button></div>
 <script>
@@ -223,14 +223,42 @@ const now=gameDay;
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const fmt=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})};
 const todayGroup=()=>{const w=now().getDay();return (w>=1&&w<=4)?'r3':'r45'};
+// Paste the firebaseConfig from the Firebase console here. Left null, the page runs in preview mode (saves on this device only).
+const FIREBASE_CONFIG={"apiKey":"AIzaSyAUZw-ijR4yEr39egmjpzcLMMYhDsJ1WYU","authDomain":"hard-line-f2eb4.firebaseapp.com","projectId":"hard-line-f2eb4","storageBucket":"hard-line-f2eb4.firebasestorage.app","messagingSenderId":"230457442842","appId":"1:230457442842:web:84f471124e90d4a1df07a3"};
+const FB_VER='13.4.0';
+const LIVE=!!(window.__FBMOCK||FIREBASE_CONFIG);
 let st;
-try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!LIVE){try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}}
 if(!st||!st.groups)st={groups:{r3:{line:R3.slice(),held:[],log:[]},r45:{line:R45.slice(),held:[],log:[]}}};
 if(!st.groups.r45.line.length&&!st.groups.r45.log.length)st.groups.r45.line=R45.slice();
+let isEditor=false, fb=null, remote={state:null,pools:{},log:[],ready:false}, myTicks={};
 let editing=false, emsg='', justRan='', armShuffle=false;
 let view=todayGroup(), undoSnap=null, tmr=null, lastDay=ymd(now());
 setInterval(()=>{const d=ymd(now());if(d!==lastDay){lastDay=d;view=todayGroup();render()}},60000);
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const save=()=>{if(!LIVE){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}};
+const clone=o=>JSON.parse(JSON.stringify(o));
+const msOf=ts=>ts==null?Date.now():typeof ts==='number'?ts:ts.toMillis?ts.toMillis():Date.now();
+// Rebuild the local model from what's stored online: the editor's saved order, then any ticks since, each sending that person to the back.
+function rebuild(){
+  if(!remote.state)return;
+  const base=msOf(remote.state.ts);
+  for(const gk of ['r3','r45']){
+    const line=(remote.state.groups[gk]?.line||[]).slice();
+    const log=remote.log.filter(x=>x.group===gk).sort((a,b)=>b.ts-a.ts);
+    for(const e of log.slice().reverse()){if(!e.skip&&e.ts>base&&line.includes(e.name)){line.splice(line.indexOf(e.name),1);line.push(e.name)}}
+    const pid=gk+'_'+weekKey(gk);
+    st.groups[gk]={line,held:[],log,pool:remote.pools[pid]?clone(remote.pools[pid]):undefined};
+  }
+}
+const poolId=gk=>gk+'_'+weekKey(gk);
+// Someone has to write down each new week's candidates the first time it's seen; anyone may create it, only the editor may change it.
+function syncPools(){if(!LIVE||!remote.state)return;for(const gk of ['r3','r45']){const id=poolId(gk);if(!remote.pools[id]&&st.groups[gk].pool&&!syncPools.sent[id]){syncPools.sent[id]=1;const p=st.groups[gk].pool;fb.createPool(id,{group:gk,week:p.week,names:p.names,size:p.size||SIZE[gk],from:p.from,fresh:p.fresh||[]}).catch(()=>{})}}}
+syncPools.sent={};
+function writeAll(){if(!isEditor)return Promise.resolve();
+  const ps=[fb.writeState({r3:{line:st.groups.r3.line},r45:{line:st.groups.r45.line}})];
+  for(const gk of ['r3','r45']){const p=st.groups[gk].pool;if(p)ps.push(fb.setPool(poolId(gk),{group:gk,week:p.week,names:p.names,size:p.size||SIZE[gk],from:p.from,fresh:p.fresh||[]}))}
+  return Promise.all(ps).catch(err=>{toast('Could not save: '+(err.code||err.message))})}
+
 const g=()=>st.groups[view];
 const lastRun=(grp,name)=>{const e=grp.log.find(x=>x.name===name&&!x.skip);return e?e.date:null};
 const SIZE={r3:12,r45:6};
@@ -256,7 +284,7 @@ function render(){
   renderTabs();
   document.getElementById('bhLeft').textContent=view===tg?'Up next for today':'Up next on '+GROUPS[view].days;
   document.getElementById('bhRight').textContent=grp.line.length+' in line';
-  const pool=ensurePool(),POOL=SIZE[view];
+  const pool=ensurePool(),POOL=SIZE[view];ensurePool(view==='r3'?'r45':'r3');syncPools();
   const up=pool?pool.names:upNext(grp),B=document.getElementById('boards');
   if(pool&&grp.line.length){const left=pool.names.filter(n=>!ranThisWeek(grp,n)).length;
     document.getElementById('bhLeft').innerHTML='<span class="ptitle">Conductor Candidates for the week of '+esc(weekRange(pool.week,view))+'</span>';
@@ -268,21 +296,23 @@ function render(){
   const q=document.getElementById('q').value.trim().toLowerCase();
   const rows=grp.line.map((n,i)=>({n,i})).filter(r=>!q||r.n.toLowerCase().includes(q));
   document.getElementById('count').textContent=q?rows.length+' found':'';
-  document.getElementById('edit').setAttribute('aria-pressed',editing);document.getElementById('edit').textContent=editing?'Done editing':'Edit roster';
+  document.getElementById('edit').setAttribute('aria-pressed',editing);document.getElementById('edit').textContent=editing?'Done editing':(LIVE&&!isEditor?'Editor sign-in':'Edit roster');
   const other=view==='r3'?'r45':'r3';
   document.getElementById('addbox').innerHTML=editing?`<form class="add" id="addf"><input id="newn" placeholder="New name for the ${esc(GROUPS[view].label)}" aria-label="New name" autocomplete="off"><button type="submit">Add to back</button><button type="button" class="ghost2" data-e="shuffle">${armShuffle?'Tap again to shuffle':'Shuffle the line'}</button><button type="button" class="ghost2" data-e="repool">Refill this week\'s ${SIZE[view]}</button></form><div class="msg">${esc(emsg)}</div>`:'';
   if(editing){document.getElementById('line').innerHTML=rows.map(({n,i})=>`<li class="ed"><span class="pos">${i+1}</span><input class="ren" data-n="${esc(n)}" value="${esc(n)}" aria-label="Rename ${esc(n)}"><span class="ctl"><button data-e="top" data-n="${esc(n)}" title="Move to front" aria-label="Move ${esc(n)} to front">⤒</button><button data-e="up" data-n="${esc(n)}" aria-label="Move ${esc(n)} up">▲</button><button data-e="down" data-n="${esc(n)}" aria-label="Move ${esc(n)} down">▼</button><button data-e="move" data-n="${esc(n)}">To ${esc(GROUPS[other].label.replace(' group',''))}</button><button class="rm" data-e="rm" data-n="${esc(n)}">Remove</button></span></li>`).join('')||'<li><span class="nm">No names</span></li>'}
   else document.getElementById('line').innerHTML=rows.map(({n,i})=>{const lr=lastRun(grp,n);const tag=up.includes(n)?(pool?(ranThisWeek(grp,n)?'<span class="tag w">Ran this week</span>':'<span class="tag">This week</span>'):'<span class="tag">Up next</span>'):grp.held.includes(n)?'<span class="tag w">Keeping spot</span>':'';return `<li><span class="pos">${i+1}</span><span class="nm">${esc(n)}</span>${tag}<span class="last">${lr?'Last ran '+esc(fmt(lr)):'Not yet'}</span></li>`}).join('')||'<li><span class="nm">No matches</span></li>';
   const L=grp.log.slice(0,15);
-  document.getElementById('log').innerHTML=L.length?`<table><thead><tr><th>Date</th><th>Time</th><th>Conductor</th></tr></thead><tbody>${L.map(e=>`<tr><td class="d">${esc(fmt(e.date))}</td><td class="d">${esc(tfmt(e.ts))}</td><td>${esc(e.name)}${e.skip?' <span class="tag w">Skipped</span>':''}${editing?` <button class="edit" data-e="unlog" data-i="${grp.log.indexOf(e)}">Delete</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="last">No trains ticked off yet. When someone runs theirs, tap Ran it and the date lands here.</p>';
+  document.getElementById('log').innerHTML=L.length?`<table><thead><tr><th>Date</th><th>Time</th><th>Conductor</th></tr></thead><tbody>${L.map(e=>`<tr><td class="d">${esc(fmt(e.date))}</td><td class="d">${esc(tfmt(e.ts))}</td><td>${esc(e.name)}${e.skip?' <span class="tag w">Skipped</span>':''}${editing?` <button class="edit" data-e="unlog" data-i="${grp.log.indexOf(e)}" data-id="${esc(e.id||'')}">Delete</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="last">No trains ticked off yet. When someone runs theirs, tap Ran it and the date lands here.</p>';
 }
 function toast(msg){document.getElementById('tmsg').textContent=msg;const t=document.getElementById('toast');t.hidden=false;clearTimeout(tmr);tmr=setTimeout(()=>{t.hidden=true;undoSnap=null},7000)}
 document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.dataset.k){view=t.dataset.k;render();return}
-  if(t.id==='edit'){editing=!editing;emsg='';render();return}
+  if(t.id==='edit'){
+    if(LIVE&&!isEditor&&!editing){fb.signIn().then(ok=>{if(ok){isEditor=true;editing=true;if(!remote.state){writeAll();toast('Roster saved online for the first time.')}render()}else toast('That account cannot edit the roster.')}).catch(err=>toast('Sign-in failed: '+(err.code||err.message)));return}
+    editing=!editing;emsg='';render();return}
   if(t.dataset.e==='shuffle'&&!armShuffle){armShuffle=true;render();setTimeout(()=>{if(armShuffle){armShuffle=false;render()}},4000);return}
-  if(t.dataset.e){armShuffle=false;const grp=g(),n=t.dataset.n,e=t.dataset.e,i=grp.line.indexOf(n);undoSnap=JSON.parse(JSON.stringify(st));
+  if(t.dataset.e){armShuffle=false;const grp=g(),n=t.dataset.n,e=t.dataset.e,i=grp.line.indexOf(n);undoSnap={st:clone(st),made:[],gone:[]};
     if(e==='shuffle'){const L=grp.line;for(let k=L.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[L[k],L[j]]=[L[j],L[k]]}
       {const POOL=SIZE[view];const p=ensurePool();const keep=p.names.filter(n=>ranThisWeek(grp,n));p.names=keep.concat(L.filter(n=>!keep.includes(n)).slice(0,POOL-keep.length));p.fresh=[]}
       toast('Line shuffled, and this week\'s '+SIZE[view]+' redrawn.')}
@@ -292,17 +322,21 @@ document.addEventListener('click',e=>{
     if(e==='down'&&i>=0&&i<grp.line.length-1){[grp.line[i+1],grp.line[i]]=[grp.line[i],grp.line[i+1]]}
     if(e==='rm'){grp.line.splice(i,1);grp.held=grp.held.filter(x=>x!==n);toast(n+' removed.')}
     if(e==='move'){const o=st.groups[view==='r3'?'r45':'r3'];if(o.line.includes(n)){emsg=n+' is already in the other group.'}else{grp.line.splice(i,1);grp.held=grp.held.filter(x=>x!==n);o.line.push(n);toast(n+' moved to the back of the '+GROUPS[view==='r3'?'r45':'r3'].label+'.')}}
-    if(e==='unlog'){const k=+t.dataset.i;const x=grp.log[k];if(x){grp.log.splice(k,1);toast('Removed '+x.name+' from the log.')}}
-    save();render();return}
-  if(t.id==='undo'){if(undoSnap){st=undoSnap;undoSnap=null;save();render()}document.getElementById('toast').hidden=true;return}
+    if(e==='unlog'){const k=+t.dataset.i;const x=grp.log[k];if(x){grp.log.splice(k,1);if(LIVE&&x.id){undoSnap.gone.push(x);fb.delLog(x.id).catch(err=>toast('Could not delete: '+(err.code||err.message)))}toast('Removed '+x.name+' from the log.')}}
+    save();if(LIVE&&e!=='unlog')writeAll();render();return}
+  if(t.id==='undo'){if(undoSnap){const u=undoSnap;undoSnap=null;st=u.st;save();
+      if(LIVE){u.made.forEach(id=>fb.delLog(id).catch(()=>{}));u.gone.forEach(x=>fb.setLog(x.id,{name:x.name,group:x.group,date:x.date,ts:x.ts,skip:!!x.skip}).catch(()=>{}));if(isEditor&&(u.write!==false))writeAll()}
+      render()}document.getElementById('toast').hidden=true;return}
   const a=t.dataset.a,n=t.dataset.n,grp=g();if(!a)return;
-  undoSnap=JSON.parse(JSON.stringify(st));
+  undoSnap={st:clone(st),made:[],gone:[],write:a!=='done'};
   justRan=a==='done'?n:'';
-  if(a==='done'){grp.line=grp.line.filter(x=>x!==n);grp.line.push(n);grp.held=grp.held.filter(x=>x!==n);grp.log.unshift({name:n,date:ymd(now()),ts:Date.now()});toast(n+' ticked for '+fmt(ymd(now()))+', moved to the back.')}
+  if(a==='done'){grp.line=grp.line.filter(x=>x!==n);grp.line.push(n);grp.held=grp.held.filter(x=>x!==n);grp.log.unshift({name:n,group:view,date:ymd(now()),ts:Date.now()});toast(n+' ticked for '+fmt(ymd(now()))+', moved to the back.');
+    if(LIVE){const u=undoSnap;fb.addLog({name:n,group:view,date:ymd(now())}).then(id=>{u.made.push(id)}).catch(err=>{st=u.st;if(undoSnap===u)undoSnap=null;render();toast('Could not save the tick: '+(err.code||err.message))})}}
   if(a==='skip'){const p=ensurePool(),i=p.names.indexOf(n);grp.line=grp.line.filter(x=>x!==n);grp.line.push(n);
     const nx=grp.line.find(x=>!p.names.includes(x));p.fresh=(p.fresh||[]).filter(x=>x!==n);
     if(nx&&nx!==n){p.names.splice(i,1,nx);p.fresh.push(nx)}else p.names.splice(i,1);
-    grp.log.unshift({name:n,date:ymd(now()),ts:Date.now(),skip:true});toast(n+' skipped to the back.'+(nx&&nx!==n?' '+nx+' is in.':''))}
+    grp.log.unshift({name:n,group:view,date:ymd(now()),ts:Date.now(),skip:true});toast(n+' skipped to the back.'+(nx&&nx!==n?' '+nx+' is in.':''));
+    if(LIVE){const u=undoSnap;writeAll();fb.addLog({name:n,group:view,date:ymd(now()),skip:true}).then(id=>u.made.push(id)).catch(()=>{})}}
   if(a==='hold'){if(!grp.held.includes(n))grp.held.push(n);toast(n+' keeps their spot. Next person is up.')}
   if(a==='unhold'){grp.held=grp.held.filter(x=>x!==n);toast(n+' is back up.')}
   save();render();
@@ -311,11 +345,42 @@ document.getElementById('q').addEventListener('input',render);
 const allNames=()=>new Set([...st.groups.r3.line,...st.groups.r45.line]);
 document.addEventListener('submit',e=>{if(e.target.id!=='addf')return;e.preventDefault();const v=document.getElementById('newn').value.trim();if(!v)return;
   if(allNames().has(v)){emsg=v+' is already on a list.';render();return}
-  undoSnap=JSON.parse(JSON.stringify(st));g().line.push(v);emsg='';save();render();toast(v+' added to the back.');document.getElementById('newn').focus()});
+  undoSnap={st:clone(st),made:[],gone:[]};g().line.push(v);emsg='';save();if(LIVE)writeAll();render();toast(v+' added to the back.');document.getElementById('newn').focus()});
 document.addEventListener('change',e=>{const el=e.target;if(!el.classList.contains('ren'))return;const old=el.dataset.n,v=el.value.trim();if(!v||v===old){el.value=old;return}
   if(allNames().has(v)){emsg=v+' is already on a list.';render();return}
-  undoSnap=JSON.parse(JSON.stringify(st));const grp=g();grp.line=grp.line.map(x=>x===old?v:x);grp.held=grp.held.map(x=>x===old?v:x);grp.log.forEach(x=>{if(x.name===old)x.name=v});emsg='';save();render();toast(old+' renamed to '+v+'.')});
+  undoSnap={st:clone(st),made:[],gone:[]};const grp=g();grp.line=grp.line.map(x=>x===old?v:x);grp.held=grp.held.map(x=>x===old?v:x);if(grp.pool)grp.pool.names=grp.pool.names.map(x=>x===old?v:x);grp.log.forEach(x=>{if(x.name===old){x.name=v;if(LIVE&&x.id)fb.setLog(x.id,{name:v,group:x.group,date:x.date,ts:x.ts,skip:!!x.skip}).catch(()=>{})}});emsg='';save();if(LIVE)writeAll();render();toast(old+' renamed to '+v+'.')});
+document.getElementById('mode').textContent=LIVE?'Ticks are shared with everyone who opens this page. Only the alliance editor can change the roster.':'Preview: ticks are saved on this device only.';
 render();
+// ---- Online sync (Firebase) ----
+async function realFB(){
+  const base='https://www.gstatic.com/firebasejs/'+FB_VER+'/';
+  const [{initializeApp},A,F]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
+  const app=initializeApp(FIREBASE_CONFIG),auth=A.getAuth(app),db=F.getFirestore(app);
+  const tsOf=d=>{const x=d.data({serverTimestamps:'estimate'});return {...x,id:d.id,ts:msOf(x.ts)}};
+  return {
+    onState:cb=>F.onSnapshot(F.doc(db,'state','main'),s=>cb(s.exists()?s.data({serverTimestamps:'estimate'}):null)),
+    onPools:cb=>F.onSnapshot(F.collection(db,'pools'),s=>{const o={};s.forEach(d=>o[d.id]=d.data());cb(o)}),
+    onLog:cb=>F.onSnapshot(F.query(F.collection(db,'log'),F.orderBy('ts','desc'),F.limit(400)),s=>cb(s.docs.map(tsOf))),
+    addLog:data=>F.addDoc(F.collection(db,'log'),{...data,ts:F.serverTimestamp()}).then(r=>r.id),
+    setLog:(id,x)=>F.setDoc(F.doc(db,'log',id),{...x,ts:F.Timestamp.fromMillis(x.ts)}),
+    delLog:id=>F.deleteDoc(F.doc(db,'log',id)),
+    writeState:groups=>F.setDoc(F.doc(db,'state','main'),{groups,ts:F.serverTimestamp()}),
+    setPool:(id,p)=>F.setDoc(F.doc(db,'pools',id),p),
+    createPool:(id,p)=>F.setDoc(F.doc(db,'pools',id),p),
+    signIn:async()=>{if(!auth.currentUser)await A.signInWithPopup(auth,new A.GoogleAuthProvider());
+      try{await F.setDoc(F.doc(db,'meta','editor'),{seen:F.serverTimestamp()});return true}catch(e){return false}},
+    onAuth:cb=>A.onAuthStateChanged(auth,cb),
+    checkEditor:async()=>{try{await F.setDoc(F.doc(db,'meta','editor'),{seen:F.serverTimestamp()});return true}catch(e){return false}}
+  };
+}
+if(LIVE){(async()=>{
+  try{fb=window.__FBMOCK||await realFB()}catch(err){toast('Could not reach the online list. Showing the built-in roster.');return}
+  const go=()=>{if(!remote.state)return;remote.ready=true;rebuild();render()};
+  fb.onState(s=>{remote.state=s;go()});
+  fb.onPools(p=>{remote.pools=p;go()});
+  fb.onLog(l=>{remote.log=l;go()});
+  if(fb.onAuth)fb.onAuth(u=>{if(u&&!isEditor)fb.checkEditor().then(ok=>{if(ok){isEditor=true;render()}})});
+})()}
 }
 </script>
 </body>

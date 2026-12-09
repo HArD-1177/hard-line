@@ -109,6 +109,11 @@ li.ed .ren{flex:1 1 160px;min-height:40px;font:16px Barlow,sans-serif;border:1px
 .vpick{min-height:48px;text-align:left;border:1px solid #ffffff22;border-radius:10px;background:var(--board2);color:var(--bink);padding:6px 10px;font:600 16px Barlow,sans-serif;cursor:pointer}
 .vpick small{display:block;font-weight:400;font-size:13px;color:#9aa3ab}.vpick.on{border-color:#f2c14e;background:#3a3216}
 .vhist{margin-top:12px;color:#c9ced3;font-size:15px;display:flex;flex-wrap:wrap;gap:4px 14px}.vhist b{width:100%;color:var(--bink)}
+.fill{margin-top:14px;display:grid;gap:8px;color:var(--bink)}
+.fill label{font:600 15px Barlow,sans-serif;color:#c9ced3}
+.fill input{min-height:44px;font:16px Barlow,sans-serif;border-radius:10px;border:1px solid #ffffff33;background:#14171a;color:var(--bink);padding:0 12px}
+.fhits{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}
+.add .danger{color:var(--red);border-color:var(--red)}
 .medit{margin-top:12px;display:flex;justify-content:flex-end}
 .crown{color:#f2c14e;margin-right:6px}
 .pool{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
@@ -250,7 +255,7 @@ if(!st.groups.r45.line.length&&!st.groups.r45.log.length)st.groups.r45.line=R45.
 let lastMvpWk=null;
 let isEditor=false, fb=null, remote={state:null,pools:{},log:[],ready:false,mvp:{}}, myTicks={};
 if(!st.mvp)st.mvp={};
-let editing=false, emsg='', justRan='', armShuffle=false;
+let editing=false, emsg='', justRan='', armShuffle=false, armReset=false;
 let view=todayGroup(), undoSnap=null, tmr=null, lastDay=ymd(now());
 setInterval(()=>{const d=ymd(now());if(d!==lastDay){lastDay=d;view=view==='mvp'?'mvp':todayGroup();render()}},60000);
 const save=()=>{if(!LIVE){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}};
@@ -314,6 +319,18 @@ function renderMvp(){
   document.getElementById('held').innerHTML=(hist.length?`<div class="vhist"><b>Past VS MVPs</b>${hist.map(([d,n])=>`<span>${esc(fmt(d))}: ${esc(n)}</span>`).join('')}</div>`:'')+
     `<div class="medit"><button class="edit" data-edit="1" aria-pressed="${editing}">${editing?'Done editing':(LIVE&&!isEditor?'Editor sign-in':'Editor tools')}</button></div>`;
 }
+// Fill-ins: anyone in the same group but outside this stretch's pool who ran a train because nobody in the pool was online.
+const fillIns=(grp,pool)=>grp.log.filter(x=>!x.skip&&x.date>=pool.from&&!pool.names.includes(x.name));
+function fillHtml(grp,pool){
+  const fq=(document.getElementById('fq')?.value||'').trim().toLowerCase();
+  const others=grp.line.filter(n=>!pool.names.includes(n));
+  const hits=fq?others.filter(n=>n.toLowerCase().includes(fq)).slice(0,8):[];
+  const done=fillIns(grp,pool);
+  return `<div class="fill"><label for="fq">Nobody from the list online? Log a fill-in</label>
+    <input id="fq" type="search" placeholder="Search ${esc(GROUPS[view].label)} players outside the ${pool.names.length}" value="${esc(fq)}" autocomplete="off">
+    ${fq?`<div class="fhits">${hits.map(n=>`<button class="vpick" data-a="done" data-n="${esc(n)}"><span>${esc(n)}</span><small>Tap to log as fill-in, ran now</small></button>`).join('')||'<span class="last">No match outside the list.</span>'}</div>`:''}
+    ${done.map(e=>`<div class="cand ran fillrow"><span class="bname">${esc(e.name)}<small class="new">Fill-in</small></span><span class="stamp">Ran ${esc(fmt(e.date))}${e.ts?'<br>'+esc(tfmt(e.ts)):''}</span></div>`).join('')}</div>`;
+}
 function renderTabs(){const tg=todayGroup();tabs.innerHTML=Object.entries(GROUPS).map(([k,v])=>`<button role="tab" data-k="${k}" aria-selected="${k===view}">${v.label}${k===tg?'<span class="live">Today</span>':''}<small>${v.days}</small></button>`).join('')}
 function render(){
   const d=now(),grp=g(),tg=todayGroup();
@@ -328,7 +345,7 @@ function render(){
   if(pool&&grp.line.length){const left=pool.names.filter(n=>!ranThisWeek(grp,n)).length;
     document.getElementById('bhLeft').innerHTML='<span class="ptitle">Conductor Candidates for the week of '+esc(weekRange(pool.week,view))+'</span>';
     document.getElementById('bhRight').textContent=left+' of '+pool.names.length+' still to run';
-    B.innerHTML='<div class="pool">'+pool.names.map(n=>{const r=ranThisWeek(grp,n);return `<div class="cand${r?' ran':''}${(pool.fresh||[]).includes(n)&&!r?' fresh':''}"><span class="bname">${esc(n)}${(pool.fresh||[]).includes(n)&&!r?'<small class="new">Next up, stepped in</small>':''}</span>${r?`<span class="stamp${r&&justRan===n?' pop':''}">Ran ${esc(fmt(r))}${ranEntry(grp,n).ts?'<br>'+esc(tfmt(ranEntry(grp,n).ts)):''}</span>`:`<span class="cbtns"><button class="go" data-a="done" data-n="${esc(n)}">Ran it ✓</button>${editing?`<button class="ghost" data-a="skip" data-n="${esc(n)}">Skip</button>`:''}</span>`}</div>`}).join('')+'</div>'}
+    B.innerHTML='<div class="pool">'+pool.names.map(n=>{const r=ranThisWeek(grp,n);return `<div class="cand${r?' ran':''}${(pool.fresh||[]).includes(n)&&!r?' fresh':''}"><span class="bname">${esc(n)}${(pool.fresh||[]).includes(n)&&!r?'<small class="new">Next up, stepped in</small>':''}</span>${r?`<span class="stamp${r&&justRan===n?' pop':''}">Ran ${esc(fmt(r))}${ranEntry(grp,n).ts?'<br>'+esc(tfmt(ranEntry(grp,n).ts)):''}</span>`:`<span class="cbtns"><button class="go" data-a="done" data-n="${esc(n)}">Ran it ✓</button>${editing?`<button class="ghost" data-a="skip" data-n="${esc(n)}">Skip</button>`:''}</span>`}</div>`}).join('')+'</div>'+fillHtml(grp,pool)}
   else if(!grp.line.length){B.innerHTML=`<div class="empty">No names yet for the ${esc(GROUPS[view].label)}. Send the list and it goes here.</div>`}
   else B.innerHTML='<div class="boards">'+[0,1].map(i=>{const n=up[i];return n?`<div class="slot"><span class="tn">Train ${i+1}</span><span class="bname">${esc(n)}</span><div class="btns"><button class="go" data-a="done" data-n="${esc(n)}">Ran it ✓</button>${editing?`<button class="ghost" data-a="hold" data-n="${esc(n)}">Can't make it</button>`:''}</div></div>`:`<div class="slot"><span class="tn">Train ${i+1}</span><span class="bname">Nobody free</span></div>`}).join('')+'</div>';
   document.getElementById('held').innerHTML=(!pool&&grp.held.length)?`<div class="held">Keeping their spot: ${grp.held.map(n=>`<span>${esc(n)}${editing?` <button class="ghost" data-a="unhold" data-n="${esc(n)}">Back in</button>`:''}</span>`).join(' ')}</div>`:'';
@@ -337,7 +354,7 @@ function render(){
   document.getElementById('count').textContent=q?rows.length+' found':'';
   document.getElementById('edit').setAttribute('aria-pressed',editing);document.getElementById('edit').textContent=editing?'Done editing':(LIVE&&!isEditor?'Editor sign-in':'Edit roster');
   const other=view==='r3'?'r45':'r3';
-  document.getElementById('addbox').innerHTML=editing?`<form class="add" id="addf"><input id="newn" placeholder="New name for the ${esc(GROUPS[view].label)}" aria-label="New name" autocomplete="off"><button type="submit">Add to back</button><button type="button" class="ghost2" data-e="shuffle">${armShuffle?'Tap again to shuffle':'Shuffle the line'}</button><button type="button" class="ghost2" data-e="repool">Refill this week\'s ${SIZE[view]}</button></form><div class="msg">${esc(emsg)}</div>`:'';
+  document.getElementById('addbox').innerHTML=editing?`<form class="add" id="addf"><input id="newn" placeholder="New name for the ${esc(GROUPS[view].label)}" aria-label="New name" autocomplete="off"><button type="submit">Add to back</button><button type="button" class="ghost2" data-e="shuffle">${armShuffle?'Tap again to shuffle':'Shuffle the line'}</button><button type="button" class="ghost2 danger" data-e="reset">${armReset?'Tap again to reset':'Reset this group'}</button><button type="button" class="ghost2" data-e="repool">Refill this week\'s ${SIZE[view]}</button></form><div class="msg">${esc(emsg)}</div>`:'';
   if(editing){document.getElementById('line').innerHTML=rows.map(({n,i})=>`<li class="ed"><span class="pos">${i+1}</span><input class="ren" data-n="${esc(n)}" value="${esc(n)}" aria-label="Rename ${esc(n)}"><span class="ctl"><button data-e="top" data-n="${esc(n)}" title="Move to front" aria-label="Move ${esc(n)} to front">⤒</button><button data-e="up" data-n="${esc(n)}" aria-label="Move ${esc(n)} up">▲</button><button data-e="down" data-n="${esc(n)}" aria-label="Move ${esc(n)} down">▼</button><button data-e="move" data-n="${esc(n)}">To ${esc(GROUPS[other].label.replace(' group',''))}</button><button class="rm" data-e="rm" data-n="${esc(n)}">Remove</button></span></li>`).join('')||'<li><span class="nm">No names</span></li>'}
   else document.getElementById('line').innerHTML=rows.map(({n,i})=>{const lr=lastRun(grp,n);const tag=up.includes(n)?(pool?(ranThisWeek(grp,n)?'<span class="tag w">Ran this week</span>':'<span class="tag">This week</span>'):'<span class="tag">Up next</span>'):grp.held.includes(n)?'<span class="tag w">Keeping spot</span>':'';return `<li><span class="pos">${i+1}</span><span class="nm">${esc(n)}</span>${tag}<span class="last">${lr?'Last ran '+esc(fmt(lr)):'Not yet'}</span></li>`}).join('')||'<li><span class="nm">No matches</span></li>';
   const L=grp.log.slice(0,15);
@@ -351,10 +368,15 @@ document.addEventListener('click',e=>{
     if(LIVE&&!isEditor&&!editing){fb.signIn().then(ok=>{if(ok){isEditor=true;editing=true;if(!remote.state){writeAll();toast('Roster saved online for the first time.')}render()}else toast('That account cannot edit the roster.')}).catch(err=>toast('Sign-in failed: '+(err.code||err.message)));return}
     editing=!editing;emsg='';render();return}
   if(t.dataset.e==='shuffle'&&!armShuffle){armShuffle=true;render();setTimeout(()=>{if(armShuffle){armShuffle=false;render()}},4000);return}
-  if(t.dataset.e){armShuffle=false;const grp=g(),n=t.dataset.n,e=t.dataset.e,i=grp.line.indexOf(n);undoSnap={st:clone(st),made:[],gone:[]};
+  if(t.dataset.e==='reset'&&!armReset){armReset=true;render();setTimeout(()=>{if(armReset){armReset=false;render()}},4000);return}
+  if(t.dataset.e){armShuffle=false;armReset=false;const grp=g(),n=t.dataset.n,e=t.dataset.e,i=grp.line.indexOf(n);undoSnap={st:clone(st),made:[],gone:[]};
     if(e==='shuffle'){const L=grp.line;for(let k=L.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[L[k],L[j]]=[L[j],L[k]]}
       {const POOL=SIZE[view];const p=ensurePool();const keep=p.names.filter(n=>ranThisWeek(grp,n));p.names=keep.concat(L.filter(n=>!keep.includes(n)).slice(0,POOL-keep.length));p.fresh=[]}
       toast('Line shuffled, and this week\'s '+SIZE[view]+' redrawn.')}
+    if(e==='reset'){const POOL=SIZE[view],gone=grp.log.slice();grp.log=[];
+      const p=ensurePool();p.names=grp.line.slice(0,POOL);p.fresh=[];p.size=POOL;
+      if(LIVE){undoSnap.gone=gone.filter(x=>x.id);gone.forEach(x=>{if(x.id)fb.delLog(x.id).catch(()=>{})})}
+      toast(GROUPS[view].label+' reset: history cleared and this week\'s '+POOL+' redrawn from the front of the line.')}
     if(e==='repool'){const POOL=SIZE[view],p=ensurePool();const keep=p.names.filter(n=>ranThisWeek(grp,n));p.names=keep.concat(grp.line.filter(n=>!keep.includes(n)).slice(0,POOL-keep.length));p.size=POOL;toast('This week\'s '+POOL+' refilled from the front of the line.')}
     if(e==='top'&&i>0){grp.line.splice(i,1);grp.line.unshift(n)}
     if(e==='up'&&i>0){[grp.line[i-1],grp.line[i]]=[grp.line[i],grp.line[i-1]]}
@@ -369,6 +391,7 @@ document.addEventListener('click',e=>{
   const a=t.dataset.a,n=t.dataset.n,grp=g();if(!a)return;
   undoSnap={st:clone(st),made:[],gone:[],write:a!=='done'};
   justRan=a==='done'?n:'';
+  if(a==='done'&&t.closest('.fhits')){const f=document.getElementById('fq');if(f)f.value=''}
   if(a==='done'){grp.line=grp.line.filter(x=>x!==n);grp.line.push(n);grp.held=grp.held.filter(x=>x!==n);grp.log.unshift({name:n,group:view,date:ymd(now()),ts:Date.now()});toast(n+' ticked for '+fmt(ymd(now()))+', moved to the back.');
     if(LIVE){const u=undoSnap;fb.addLog({name:n,group:view,date:ymd(now())}).then(id=>{u.made.push(id)}).catch(err=>{st=u.st;if(undoSnap===u)undoSnap=null;render();toast('Could not save the tick: '+(err.code||err.message))})}}
   if(a==='skip'){const p=ensurePool(),i=p.names.indexOf(n);grp.line=grp.line.filter(x=>x!==n);grp.line.push(n);
@@ -389,7 +412,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-vs]');if(!
   undoSnap=null;const cur=clone(vsData());if(v)cur.picks[day]=v;else delete cur.picks[day];
   if(LIVE){remote.vsPicks=remote.vsPicks||{};if(v)remote.vsPicks[day]=v;else delete remote.vsPicks[day];(v?fb.setVs(day,v):fb.clearVs(day)).catch(err=>toast('Could not save: '+(err.code||err.message)))}else{st.mvp.vs=cur;save()}
   render();toast(v?v+' is VS MVP for '+fmt(day)+'.':'VS MVP cleared for '+fmt(day)+'.')});
-document.addEventListener('input',e=>{if(e.target.id==='vq'){const pos=e.target.selectionStart;render();const n=document.getElementById('vq');n.focus();n.setSelectionRange(pos,pos)}});
+document.addEventListener('input',e=>{if(e.target.id==='vq'||e.target.id==='fq'){const id=e.target.id;const pos=e.target.selectionStart;render();const n=document.getElementById(id);if(n){n.focus();n.setSelectionRange(pos,pos)}}});
 document.addEventListener('change',e=>{const el=e.target;if(!el.classList.contains('ren'))return;const old=el.dataset.n,v=el.value.trim();if(!v||v===old){el.value=old;return}
   if(allNames().has(v)){emsg=v+' is already on a list.';render();return}
   undoSnap={st:clone(st),made:[],gone:[]};const grp=g();grp.line=grp.line.map(x=>x===old?v:x);grp.held=grp.held.map(x=>x===old?v:x);if(grp.pool)grp.pool.names=grp.pool.names.map(x=>x===old?v:x);grp.log.forEach(x=>{if(x.name===old){x.name=v;if(LIVE&&x.id)fb.setLog(x.id,{name:v,group:x.group,date:x.date,ts:x.ts,skip:!!x.skip}).catch(()=>{})}});emsg='';save();if(LIVE)writeAll();render();toast(old+' renamed to '+v+'.')});

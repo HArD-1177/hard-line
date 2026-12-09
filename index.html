@@ -47,7 +47,7 @@ section.boardwrap{position:relative;overflow:hidden;padding-top:24px}
 .sub{font-weight:600;font-size:15px}
 .today{color:var(--mute);font-size:16px}
 .today b{color:var(--ink)}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--line);padding:5px;border-radius:12px;margin-bottom:16px}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--line);padding:5px;border-radius:12px;margin-bottom:16px}
 .tabs button{min-height:44px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:600 16px Barlow,sans-serif;cursor:pointer}
 .tabs button[aria-selected=true]{background:var(--card);box-shadow:0 1px 3px #0003}
 .tabs small{display:block;font-weight:400;font-size:13px;color:var(--mute)}
@@ -97,6 +97,14 @@ li.ed .ren{flex:1 1 160px;min-height:40px;font:16px Barlow,sans-serif;border:1px
 .ctl .rm{color:var(--red)}
 .msg{color:var(--red);font-size:14px;min-height:1em}
 
+.mvp{display:grid;gap:8px}
+.mrow{display:grid;grid-template-columns:7.5em minmax(0,1fr);align-items:center;gap:10px;background:var(--board2);border-radius:12px;padding:10px 12px;color:var(--bink);border-left:3px solid #6b5a2a}
+.mrow.now{border-left-color:#f2c14e;box-shadow:inset 0 0 0 1px #f2c14e55}
+.mday{font:600 16px Barlow,sans-serif;color:#c9ced3}.mday b{display:block;color:var(--bink);font:700 18px "Barlow Condensed",sans-serif}
+.mname{font:700 clamp(20px,5vw,26px)/1.1 "Barlow Condensed",sans-serif;overflow-wrap:anywhere}.mname.unset{color:#7d858c;font-weight:600}
+.mrow select{width:100%;min-height:44px;font:16px Barlow,sans-serif;border-radius:8px;border:1px solid #ffffff33;background:#14171a;color:var(--bink);padding:0 8px}
+.medit{margin-top:12px;display:flex;justify-content:flex-end}
+.crown{color:#f2c14e;margin-right:6px}
 .pool{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
 .cand{background:var(--board2);border-radius:12px;padding:12px;color:var(--bink);display:flex;flex-direction:column;gap:10px;border-top:3px solid var(--red)}
 .cand .bname{font-size:24px}
@@ -200,12 +208,14 @@ li.ed .ren{flex:1 1 160px;min-height:40px;font:16px Barlow,sans-serif;border:1px
   <div id="boards"></div>
   <div id="held"></div>
 </section>
+<div id="rot">
 <h2>The line</h2>
 <div class="bar"><input id="q" type="search" placeholder="Find a name" aria-label="Find a name"><span class="last" id="count"></span><button class="edit" id="edit" aria-pressed="false">Edit roster</button></div>
 <div id="addbox"></div>
 <ol class="line" id="line"></ol>
 <h2>Recent trains</h2>
 <div id="log"></div>
+</div>
 <p class="note">The day flips at server reset (8 PM Central). Times are shown in Central. <span id="mode"></span></p>
 </div>
 <div class="toast" id="toast" hidden><span id="tmsg"></span><button class="ghost" id="undo">Undo</button></div>
@@ -213,7 +223,7 @@ li.ed .ren{flex:1 1 160px;min-height:40px;font:16px Barlow,sans-serif;border:1px
 {
 const R3=["Gilatien", "KingCrypto007", "indiexp", "KRAZYDŐG", "Arinavy1", "JTBlitches", "PowderRiver", "AnGeLCrUeL", "HeathDH", "SoggyOreos", "ChemicalRose", "GR8CHAOS", "Gigantes8", "Seebers", "Pwr12", "BigMamaKris", "Velvetthunder43", "Rogue Tactix", "Guns of Brixton", "Bobbi babe", "Num001", "Bushwaker", "JayT94", "General Milktoast", "TRIP1084", "Wolfie 울피", "Coffey blazer", "AnderFerre", "TIME BOMB", "Shindha", "MikeroniNcheese", "Safetyguy", "124DEEBO", "Veexia", "Barry McCockenher", "TooTiredd", "alchemist neko 냥", "Killerking22", "Ed Winchester", "TheBindu", "BadBïtchBarbie", "big maan", "EnjoyTheRandom", "ATOMICNEWB", "Delta Red One", "SkadiNoir", "jro619", "BrasilUDI", "Strappeduphippy", "MickeySmitty", "Himothyyyyyyy", "Tenbagz", "Gunnernoob", "MAL TOO", "ShadowReaper", "flipmodE", "DudeQuake", "trutomcat32", "hhh1113", "Culikitaka01", "We Ride At Dawn"];
 const R45=["MALICE", "Robby", "Stormie122폭풍", "alca21", "RGun", "ButterChicken1", "NukePwr12", "iSolei", "A Ocaña", "I TREX I", "HodgePodgeWes"];
-const GROUPS={r3:{label:'R3 group',days:'Mon to Thu'},r45:{label:'R4/R5 group',days:'Fri to Sun'}};
+const GROUPS={r3:{label:'R3 group',days:'Mon to Thu'},r45:{label:'R4/R5 group',days:'Fri to Sun'},mvp:{label:'VS MVP',days:'Mon to Sat'}};
 const KEY='tc1177.v1';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -231,10 +241,12 @@ let st;
 if(!LIVE){try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}}
 if(!st||!st.groups)st={groups:{r3:{line:R3.slice(),held:[],log:[]},r45:{line:R45.slice(),held:[],log:[]}}};
 if(!st.groups.r45.line.length&&!st.groups.r45.log.length)st.groups.r45.line=R45.slice();
-let isEditor=false, fb=null, remote={state:null,pools:{},log:[],ready:false}, myTicks={};
+let lastMvpWk=null;
+let isEditor=false, fb=null, remote={state:null,pools:{},log:[],ready:false,mvp:{}}, myTicks={};
+if(!st.mvp)st.mvp={};
 let editing=false, emsg='', justRan='', armShuffle=false;
 let view=todayGroup(), undoSnap=null, tmr=null, lastDay=ymd(now());
-setInterval(()=>{const d=ymd(now());if(d!==lastDay){lastDay=d;view=todayGroup();render()}},60000);
+setInterval(()=>{const d=ymd(now());if(d!==lastDay){lastDay=d;if(LIVE&&mvpWeek()!==lastMvpWk){location.reload();return}view=view==='mvp'?'mvp':todayGroup();render()}},60000);
 const save=()=>{if(!LIVE){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}};
 const clone=o=>JSON.parse(JSON.stringify(o));
 const msOf=ts=>ts==null?Date.now():typeof ts==='number'?ts:ts.toMillis?ts.toMillis():Date.now();
@@ -277,11 +289,29 @@ const ranThisWeek=(grp,n)=>{const e=ranEntry(grp,n);return e?e.date:null};
 const tfmt=ts=>ts?new Date(ts).toLocaleTimeString('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'})+' CT':'';
 const upNext=grp=>grp.line.filter(n=>!grp.held.includes(n)).slice(0,2);
 const tabs=document.getElementById('tabs');
+// VS week runs Mon-Sat; on Sunday the editor fills in the coming week, so Sunday shows next week.
+const mvpWeek=()=>{const d=now(),w=d.getDay(),k=new Date(d);k.setDate(d.getDate()+(w===0?1:1-w));return ymd(k)};
+const mvpDays=wk=>{const [y,m,d]=wk.split('-').map(Number);return [0,1,2,3,4,5].map(i=>ymd(new Date(y,m-1,d+i)))};
+const mvpData=wk=>(LIVE?remote.mvp[wk]:st.mvp[wk])||{days:{}};
+const allPlayers=()=>[...new Set([...st.groups.r3.line,...st.groups.r45.line])].sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'}));
+function renderMvp(){
+  const wk=mvpWeek(),days=mvpDays(wk),data=mvpData(wk),today=ymd(now()),set=days.filter(d=>data.days[d]).length,players=allPlayers();
+  document.getElementById('bhLeft').innerHTML='<span class="ptitle">VS MVP for the week of '+esc(fmt(days[0]))+' – '+esc(fmt(days[5]))+'</span>';
+  document.getElementById('bhRight').textContent=set+' of 6 days set';
+  document.getElementById('boards').innerHTML='<div class="mvp">'+days.map(d=>{const n=data.days[d]||'';const [y,m,dd]=d.split('-').map(Number);const dt=new Date(y,m-1,dd);
+    const lab=`<span class="mday"><b>${esc(dt.toLocaleDateString('en-US',{weekday:'long'}))}</b>${esc(dt.toLocaleDateString('en-US',{month:'short',day:'numeric'}))}</span>`;
+    const val=editing?`<select data-mvp="${esc(d)}" aria-label="MVP for ${esc(fmt(d))}"><option value="">Not set</option>${players.map(p=>`<option${p===n?' selected':''}>${esc(p)}</option>`).join('')}${n&&!players.includes(n)?`<option selected>${esc(n)}</option>`:''}</select>`
+      :`<span class="mname${n?'':' unset'}">${n?'<span class="crown">★</span>'+esc(n):'Not set yet'}</span>`;
+    return `<div class="mrow${d===today?' now':''}">${lab}${val}</div>`}).join('')+'</div>';
+  document.getElementById('held').innerHTML=`<div class="medit"><button class="edit" data-edit="1" aria-pressed="${editing}">${editing?'Done editing':(LIVE&&!isEditor?'Editor sign-in':'Edit MVPs')}</button></div>`;
+}
 function renderTabs(){const tg=todayGroup();tabs.innerHTML=Object.entries(GROUPS).map(([k,v])=>`<button role="tab" data-k="${k}" aria-selected="${k===view}">${v.label}${k===tg?'<span class="live">Today</span>':''}<small>${v.days}</small></button>`).join('')}
 function render(){
   const d=now(),grp=g(),tg=todayGroup();
   document.getElementById('today').innerHTML=`Game day <b>${esc(d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'}))}</b> · ${esc(GROUPS[tg].label)} runs today`;
   renderTabs();
+  document.getElementById('rot').hidden=view==='mvp';
+  if(view==='mvp'){renderMvp();return}
   document.getElementById('bhLeft').textContent=view===tg?'Up next for today':'Up next on '+GROUPS[view].days;
   document.getElementById('bhRight').textContent=grp.line.length+' in line';
   const pool=ensurePool(),POOL=SIZE[view];ensurePool(view==='r3'?'r45':'r3');syncPools();
@@ -308,7 +338,7 @@ function toast(msg){document.getElementById('tmsg').textContent=msg;const t=docu
 document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.dataset.k){view=t.dataset.k;render();return}
-  if(t.id==='edit'){
+  if(t.id==='edit'||t.dataset.edit){
     if(LIVE&&!isEditor&&!editing){fb.signIn().then(ok=>{if(ok){isEditor=true;editing=true;if(!remote.state){writeAll();toast('Roster saved online for the first time.')}render()}else toast('That account cannot edit the roster.')}).catch(err=>toast('Sign-in failed: '+(err.code||err.message)));return}
     editing=!editing;emsg='';render();return}
   if(t.dataset.e==='shuffle'&&!armShuffle){armShuffle=true;render();setTimeout(()=>{if(armShuffle){armShuffle=false;render()}},4000);return}
@@ -346,10 +376,15 @@ const allNames=()=>new Set([...st.groups.r3.line,...st.groups.r45.line]);
 document.addEventListener('submit',e=>{if(e.target.id!=='addf')return;e.preventDefault();const v=document.getElementById('newn').value.trim();if(!v)return;
   if(allNames().has(v)){emsg=v+' is already on a list.';render();return}
   undoSnap={st:clone(st),made:[],gone:[]};g().line.push(v);emsg='';save();if(LIVE)writeAll();render();toast(v+' added to the back.');document.getElementById('newn').focus()});
+document.addEventListener('change',e=>{const el=e.target;if(!el.dataset.mvp)return;const wk=mvpWeek(),d=el.dataset.mvp,v=el.value;
+  undoSnap=null;const cur=clone(mvpData(wk));cur.week=wk;if(v)cur.days[d]=v;else delete cur.days[d];
+  if(LIVE){remote.mvp[wk]=cur;fb.setMvp('mvp_'+wk,cur).catch(err=>toast('Could not save: '+(err.code||err.message)))}else{st.mvp[wk]=cur;save()}
+  render();toast(v?v+' is MVP for '+fmt(d)+'.':'MVP cleared for '+fmt(d)+'.')});
 document.addEventListener('change',e=>{const el=e.target;if(!el.classList.contains('ren'))return;const old=el.dataset.n,v=el.value.trim();if(!v||v===old){el.value=old;return}
   if(allNames().has(v)){emsg=v+' is already on a list.';render();return}
   undoSnap={st:clone(st),made:[],gone:[]};const grp=g();grp.line=grp.line.map(x=>x===old?v:x);grp.held=grp.held.map(x=>x===old?v:x);if(grp.pool)grp.pool.names=grp.pool.names.map(x=>x===old?v:x);grp.log.forEach(x=>{if(x.name===old){x.name=v;if(LIVE&&x.id)fb.setLog(x.id,{name:v,group:x.group,date:x.date,ts:x.ts,skip:!!x.skip}).catch(()=>{})}});emsg='';save();if(LIVE)writeAll();render();toast(old+' renamed to '+v+'.')});
 document.getElementById('mode').textContent=LIVE?'Ticks are shared with everyone who opens this page. Only the alliance editor can change the roster.':'Preview: ticks are saved on this device only.';
+lastMvpWk=mvpWeek();
 render();
 // ---- Online sync (Firebase) ----
 async function realFB(){
@@ -366,6 +401,8 @@ async function realFB(){
     delLog:id=>F.deleteDoc(F.doc(db,'log',id)),
     writeState:groups=>F.setDoc(F.doc(db,'state','main'),{groups,ts:F.serverTimestamp()}),
     setPool:(id,p)=>F.setDoc(F.doc(db,'pools',id),p),
+    onMvp:(id,cb)=>F.onSnapshot(F.doc(db,'state',id),s=>cb(s.exists()?s.data():null)),
+    setMvp:(id,d)=>F.setDoc(F.doc(db,'state',id),d),
     createPool:(id,p)=>F.setDoc(F.doc(db,'pools',id),p),
     signIn:async()=>{if(!auth.currentUser)await A.signInWithPopup(auth,new A.GoogleAuthProvider());
       try{await F.setDoc(F.doc(db,'meta','editor'),{seen:F.serverTimestamp()});return true}catch(e){return false}},
@@ -379,6 +416,7 @@ if(LIVE){(async()=>{
   fb.onState(s=>{remote.state=s;go()});
   fb.onPools(p=>{remote.pools=p;go()});
   fb.onLog(l=>{remote.log=l;go()});
+  {const wk=mvpWeek();fb.onMvp('mvp_'+wk,d=>{remote.mvp[wk]=d||{days:{}};render()})}
   if(fb.onAuth)fb.onAuth(u=>{if(u&&!isEditor)fb.checkEditor().then(ok=>{if(ok){isEditor=true;render()}})});
 })()}
 }

@@ -227,7 +227,7 @@ li.ed .ren{flex:1 1 160px;min-height:40px;font:16px Barlow,sans-serif;border:1px
 <h2>Recent trains</h2>
 <div id="log"></div>
 </div>
-<p class="note">The day flips at server reset (8 PM Central). Times are shown in Central. <span id="mode"></span></p>
+<p class="note">The day flips at midnight Central. Times are shown in Central. <span id="mode"></span></p>
 </div>
 <div class="toast" id="toast" hidden><span id="tmsg"></span><button class="ghost" id="undo">Undo</button></div>
 <script>
@@ -238,8 +238,8 @@ const GROUPS={r3:{label:'R3 group',days:'Mon to Thu'},r45:{label:'R4/R5 group',d
 const KEY='tc1177.v1';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
-// Game day = server time (UTC-2): it rolls over at server reset, 8 PM Central in winter.
-const gameDay=()=>{const s=new Date(Date.now()-2*3600e3);return new Date(s.getUTCFullYear(),s.getUTCMonth(),s.getUTCDate())};
+// Day = calendar day in Central time (Paul chose midnight Central over the 8 PM server reset), the same for every viewer.
+const gameDay=()=>{const p=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(new Date());const g=k=>+p.find(x=>x.type===k).value;return new Date(g('year'),g('month')-1,g('day'))};
 const now=gameDay;
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const fmt=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})};
@@ -334,7 +334,7 @@ function fillHtml(grp,pool){
 function renderTabs(){const tg=todayGroup();tabs.innerHTML=Object.entries(GROUPS).map(([k,v])=>`<button role="tab" data-k="${k}" aria-selected="${k===view}">${v.label}${k===tg?'<span class="live">Today</span>':''}<small>${v.days}</small></button>`).join('')}
 function render(){
   const d=now(),grp=g(),tg=todayGroup();
-  document.getElementById('today').innerHTML=`Game day <b>${esc(d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'}))}</b> · ${esc(GROUPS[tg].label)} runs today`;
+  document.getElementById('today').innerHTML=`Today <b>${esc(d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'}))}</b> · ${esc(GROUPS[tg].label)} runs today`;
   renderTabs();
   document.getElementById('rot').hidden=view==='mvp';
   if(view==='mvp'){renderMvp();return}

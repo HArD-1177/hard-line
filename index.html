@@ -257,7 +257,7 @@ let isEditor=false, fb=null, remote={state:null,pools:{},log:[],ready:false,mvp:
 if(!st.mvp)st.mvp={};
 let editing=false, emsg='', justRan='', armShuffle=false, armReset=false;
 let view=todayGroup(), undoSnap=null, tmr=null, lastDay=ymd(now());
-setInterval(()=>{const d=ymd(now());if(d!==lastDay){lastDay=d;view=view==='mvp'?'mvp':todayGroup();render()}},60000);
+setInterval(()=>{const d=ymd(now());if(d!==lastDay){lastDay=d;if(LIVE&&remote.state)rebuild();view=view==='mvp'?'mvp':todayGroup();render()}},60000);
 const save=()=>{if(!LIVE){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}};
 const clone=o=>JSON.parse(JSON.stringify(o));
 const msOf=ts=>ts==null?Date.now():typeof ts==='number'?ts:ts.toMillis?ts.toMillis():Date.now();
@@ -268,12 +268,23 @@ function rebuild(){
   for(const gk of ['r3','r45']){
     const line=(remote.state.groups[gk]?.line||[]).slice();
     const log=remote.log.filter(x=>x.group===gk).sort((a,b)=>b.ts-a.ts);
-    for(const e of log.slice().reverse()){if(!e.skip&&e.ts>base&&line.includes(e.name)){line.splice(line.indexOf(e.name),1);line.push(e.name)}}
+    // Events since the editor last saved: each tick sends that person to the back, and when a week's list expires,
+    // everyone on it who didn't run also goes to the back, so the next week's list is the next players in line.
+    const ev=log.filter(e=>!e.skip&&e.ts>base).map(e=>({ts:e.ts,name:e.name}));
+    const nowMs=Date.now();
+    for(const p of Object.values(remote.pools)){if(p.group!==gk||!p.week)continue;const x=expiryMs(p.week,gk);if(x>base&&x<=nowMs)ev.push({ts:x,exp:p})}
+    ev.sort((a,b)=>a.ts-b.ts);
+    for(const e of ev){
+      if(e.exp){const p=e.exp;for(const n of p.names){if(!line.includes(n))continue;const ran=log.some(x=>x.name===n&&!x.skip&&x.date>=(p.from||p.week)&&x.ts<=e.ts);if(!ran){line.splice(line.indexOf(n),1);line.push(n)}}}
+      else if(line.includes(e.name)){line.splice(line.indexOf(e.name),1);line.push(e.name)}}
     const pid=gk+'_'+weekKey(gk);
     st.groups[gk]={line,held:[],log,pool:remote.pools[pid]?clone(remote.pools[pid]):undefined};
   }
 }
 const poolId=gk=>gk+'_'+weekKey(gk);
+// When a week's list stops showing: R3's (Mon) at midnight Central starting Friday, R4/R5's (Fri) at midnight starting Monday.
+const expiryMs=(wk,gk)=>{const [y,m,d]=wk.split('-').map(Number);const dd=d+(gk==='r3'?4:3);let ms=Date.UTC(y,m-1,dd,6);
+  const h=+new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',hourCycle:'h23'}).format(new Date(ms));return ms-h*3600e3};
 // Someone has to write down each new week's candidates the first time it's seen; anyone may create it, only the editor may change it.
 function syncPools(){if(!LIVE||!remote.state)return;for(const gk of ['r3','r45']){const id=poolId(gk);if(!remote.pools[id]&&st.groups[gk].pool&&!syncPools.sent[id]){syncPools.sent[id]=1;const p=st.groups[gk].pool;fb.createPool(id,{group:gk,week:p.week,names:p.names,size:p.size||SIZE[gk],from:p.from,fresh:p.fresh||[]}).catch(()=>{})}}}
 syncPools.sent={};
